@@ -90,9 +90,8 @@ hold for both new and existing environments.
   - `azd up`
 
 The repository root has no deployable infrastructure. If you run `azd up` from
-the root, the guard exits before provisioning. Its legacy command list still
-includes the retained Container Job. The deployment hold above applies to that
-command.
+the root, the guard exits before provisioning. It lists the available retained
+commands and the Container Job deployment hold.
 
 `azd up` runs a full interactive preprovision wizard for include flags and required values (for example security group and Azure DevOps org/project).
 
