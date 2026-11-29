@@ -25,7 +25,13 @@ jobs:
       - name: Install test dependencies
         run: Install-Module Pester -RequiredVersion 5.7.1 -Scope CurrentUser -Force
       - name: Run repository tests
-        run: Invoke-Pester -Path ./tests,./automation-account/tests,./container-app-job/tests,./function-app/tests,./azure-devops/tests -CI
+        run: |
+          $result = Invoke-Pester -Path ./tests,./automation-account/tests,./container-app-job/tests,./function-app/tests,./azure-devops/tests -CI -PassThru
+          if ($result.Result -ne 'Passed' -or $result.PassedCount -le 0 -or
+              $result.FailedCount -ne 0 -or $result.SkippedCount -ne 0 -or
+              $result.InconclusiveCount -ne 0 -or $result.NotRunCount -ne 0) {
+            throw 'Every registered Pester test must pass, and at least one test must run.'
+          }
       - name: Compile all four solution templates
         run: |
           az bicep install --version v0.46.1
