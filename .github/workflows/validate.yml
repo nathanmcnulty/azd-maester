@@ -31,7 +31,12 @@ jobs:
         run: |
           Import-Module Pester -RequiredVersion 6.2.0 -Force
           Write-Host "Validation Pester: $((Get-Module Pester).Version)"
-          Invoke-Pester -Path ./tests,./automation-account/tests,./container-app-job/tests,./function-app/tests,./azure-devops/tests -CI
+          $result = Invoke-Pester -Path ./tests,./automation-account/tests,./container-app-job/tests,./function-app/tests,./azure-devops/tests -CI -PassThru
+          if ($result.Result -ne 'Passed' -or $result.PassedCount -le 0 -or
+              $result.FailedCount -ne 0 -or $result.SkippedCount -ne 0 -or
+              $result.InconclusiveCount -ne 0 -or $result.NotRunCount -ne 0) {
+            throw 'Every registered Pester test must pass, and at least one test must run.'
+          }
       - name: Compile all four solution templates
         run: |
           az bicep install --version v0.46.1
