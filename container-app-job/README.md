@@ -1,6 +1,17 @@
 # Container App Job azd solution
 
-Deploys a production-style Maester automation solution on Azure with:
+> [!IMPORTANT]
+> **Retained deployment on hold.** Do not use this folder for new deployments
+> or existing environment upgrades. The Maester 2.3.0 runner requires PowerShell 7.6.
+> The retained Mariner image, bootstrap, and Azure Files delivery paths still
+> need qualification. See the [migration record](../docs/retained-maester-230-migration.md#container-assessment-follow-through).
+
+For a new deployment, initialize the standalone template with
+`azd init -t nathanmcnulty/azd-maester-containerappjob`, then follow the
+[standalone deployment guide](https://github.com/nathanmcnulty/azd-maester-containerappjob)
+from the initialized template root.
+
+The retained catalog design includes:
 
 - Azure Container App Job (PowerShell 7.4 Mariner container)
 - Managed identity + Graph permissions
@@ -9,24 +20,20 @@ Deploys a production-style Maester automation solution on Azure with:
 - Optional Azure Container Registry with pre-built image for faster startup
 - Optional App Service + Easy Auth portal in WebApp mode
 
-## Quickstart (recommended)
+## Retained provisioning behavior
 
-After `azd init -t <your-template-id>` and `cd container-app-job`, run one command:
-
-`azd up`
-
-During interactive `azd up`, the preprovision wizard prompts for:
+The retained interactive preprovision wizard prompts for:
 
 - Include Web App / Exchange / Teams / Azure / ACR
 - Security group object ID (required when Web App is enabled)
 - Azure RBAC scopes (when Azure is enabled)
 - Optional mail recipient
 
-For non-interactive runs (`azd up --no-prompt`), if `AZURE_RESOURCE_GROUP` is set, `preup` creates it automatically when missing.
+In non-interactive mode, the retained `preup` hook creates the resource group if `AZURE_RESOURCE_GROUP` is set and the group is missing.
 
 ## Advanced options (optional)
 
-You can optionally enable additional data collection/connectivity for Maester by enabling one or more include options in the `azd up` wizard.
+The retained wizard uses the following include options for additional data collection and connectivity.
 
 - `IncludeACR`
   - Deploys an Azure Container Registry (Basic SKU).
@@ -160,5 +167,3 @@ This solution is reasonably secure, but there are additional controls you may ch
 - Azure Container Apps Jobs: https://learn.microsoft.com/azure/container-apps/jobs
 - Azure Container Apps storage: https://learn.microsoft.com/azure/container-apps/storage-mounts
 - App Service custom domain: https://learn.microsoft.com/azure/app-service/app-service-web-tutorial-custom-domain
-
-The retained assessment runner pins Maester 2.3.0 and requires PowerShell 7.6. Its old image/Files delivery is not yet qualified for this host requirement; do not deploy this partial migration. See ../docs/retained-maester-230-migration.md for remaining host, consent and native gates.
