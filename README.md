@@ -19,12 +19,12 @@ migration.
 | `function-app` | [`nathanmcnulty/azd-maester-functionapp`](https://github.com/nathanmcnulty/azd-maester-functionapp) | [`docs/backlog.json`](https://github.com/nathanmcnulty/azd-maester-functionapp/blob/main/docs/backlog.json) | `azd init -t nathanmcnulty/azd-maester-functionapp` | `cd function-app` then `azd up` |
 | `azure-devops` | [`nathanmcnulty/azd-maester-azuredevops`](https://github.com/nathanmcnulty/azd-maester-azuredevops) | [`docs/backlog.json`](https://github.com/nathanmcnulty/azd-maester-azuredevops/blob/main/docs/backlog.json) | `azd init -t nathanmcnulty/azd-maester-azuredevops` | `cd azure-devops` then `azd up` |
 
-Each standalone repository uses `main` as its default branch and its README
-names the corresponding `azd init -t` source. Each template pins the stable
-Maester module `2.2.0` and vendors shared hook/permission behavior and the
-optional report web app from
-[`azd-reference`](https://github.com/nathanmcnulty/azd-reference), with exact
-component revisions and hashes in `azd-components.lock.json`.
+Each standalone README names its own `azd init -t` source and documents its
+supported Maester pin. See the [verified release and host evidence](docs/maester-release-tracking.md)
+for the current snapshot and the catalog's read-only upstream release report.
+The standalone templates vendor shared hooks, permissions and the optional
+report web app from [`azd-reference`](https://github.com/nathanmcnulty/azd-reference).
+Each host records exact component revisions and hashes in `azd-components.lock.json`.
 
 Route future host defects and implementation work to the corresponding
 standalone repository and its `docs/backlog.json`. This catalog backlog tracks

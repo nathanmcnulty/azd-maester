@@ -22,6 +22,9 @@ jobs:
         shell: pwsh
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Test release report offline
+        shell: bash
+        run: PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s tests -p test_maester_release_report.py
       - name: Install test dependencies
         run: Install-Module Pester -RequiredVersion 5.7.1 -Scope CurrentUser -Force
       - name: Run repository tests
