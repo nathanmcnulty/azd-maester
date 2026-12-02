@@ -102,7 +102,7 @@ def existing_issue(read, marker, title):
                 continue
             number, name, body = issue.get("number"), issue.get("title"), issue.get("body")
             if (type(number) is not int or number < 1 or not isinstance(name, str)
-                    or (body is not None and not isinstance(body, str))):
+                    or "body" not in issue or (body is not None and not isinstance(body, str))):
                 raise ValueError("Malformed catalog issue")
             if name.strip().casefold() == title.casefold() or marker in (body or "").splitlines():
                 return f"https://github.com/nathanmcnulty/azd-maester/issues/{number}"

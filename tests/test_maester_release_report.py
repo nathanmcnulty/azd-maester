@@ -96,6 +96,19 @@ class ReleaseReportTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Malformed catalog issue list"):
             run(responses)
 
+    def test_omitted_issue_body_fails_closed_on_later_page(self):
+        responses = fixture(issues=[{"pull_request": {}}] * 100)
+        responses[f"{tracker.CATALOG}/issues?state=all&per_page=100&page=2"] = json.dumps([
+            {"number": 51, "title": "Renamed tracking issue", "state": "closed"},
+        ])
+        with self.assertRaisesRegex(ValueError, "Malformed catalog issue"):
+            run(responses)
+
+    def test_explicit_null_issue_body_is_accepted(self):
+        result = run(fixture(issues=[{"number": 51, "title": "Unrelated issue", "body": None}]))
+        self.assertEqual(result["status"], "new-stable")
+        self.assertIsNotNone(result["proposed_issue"])
+
     def test_wanted_prerelease_is_evidence_only(self):
         wanted = "3.1.0-preview04"
         responses = fixture(wanted, preview=True)
