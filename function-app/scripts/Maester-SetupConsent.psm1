@@ -60,6 +60,8 @@ function Get-MaesterSetupAccessPlan {
   param(
     [Parameter(Mandatory)][string]$TenantId,
     [Parameter(Mandatory)][string]$SubscriptionId,
+    [Parameter(Mandatory)][guid]$SetupClientId,
+    [Parameter(Mandatory)][ValidateNotNullOrEmpty()][string]$SetupAccount,
     [Parameter(Mandatory)][string]$PrincipalObjectId,
     [Parameter(Mandatory)][string]$ResourceId,
     [Parameter(Mandatory)]$StorageAccount,
@@ -75,6 +77,9 @@ function Get-MaesterSetupAccessPlan {
     [switch]$IncludeAzure,
     [string[]]$AzureScopes
   )
+  if ($SetupClientId -eq [guid]::Empty -or $SetupClientId -ne [guid](Get-MaesterGraphSetupClientId -TenantId $TenantId)) {
+    throw 'The requested setup client differs from the verified Graph session.'
+  }
   $grantScript = Join-Path $PSScriptRoot 'vendor/Azd.MaesterHooks/Grant-MaesterGraphPermissions.ps1'
   $graphPlan = & $grantScript -TenantId $TenantId -PrincipalObjectId $PrincipalObjectId `
     -PermissionProfile $PermissionProfile -IncludeMailSend $IncludeMailSend -IncludeReportSettingsWrite $IncludeReportSettingsWrite
@@ -90,7 +95,7 @@ function Get-MaesterSetupAccessPlan {
   $inventory['principal'] = [ordered]@{ id = $principal.id; appId = $principal.appId; displayName = $principal.displayName }
 
   $user = Invoke-GraphRestRequest -Method GET -Uri 'https://graph.microsoft.com/v1.0/me?$select=id,userPrincipalName'
-  if (-not $user.id -or $user.userPrincipalName -ine $env:MAESTER_SETUP_ACCOUNT) {
+  if (-not $user.id -or $user.userPrincipalName -ine $SetupAccount) {
     throw 'Storage reader access requires the explicitly selected setup account.'
   }
   $inventory['operator'] = [ordered]@{ id = $user.id; userPrincipalName = $user.userPrincipalName }
@@ -257,7 +262,7 @@ function Get-MaesterSetupAccessPlan {
   }
   $details = @{
     subscriptionId = $SubscriptionId; resourceId = $ResourceId; storageAccountId = $StorageAccount.id
-    setupClientId = $env:MAESTER_SETUP_CLIENT_ID; setupAccount = $env:MAESTER_SETUP_ACCOUNT
+    setupClientId = $SetupClientId.ToString(); setupAccount = $SetupAccount
     graphPlanHash = $graphPlan.planHash; graphPlan = $graphPlan
     includeExchange = [bool]$IncludeExchange; includeTeams = [bool]$IncludeTeams; includeAzure = [bool]$IncludeAzure
     includeMailSend = $IncludeMailSend; includeReportSettingsWrite = $IncludeReportSettingsWrite

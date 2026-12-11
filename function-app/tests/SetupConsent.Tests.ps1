@@ -9,6 +9,7 @@ Describe 'Reviewed deployment setup access (offline)' {
   BeforeAll {
     InModuleScope Maester-SetupConsent {
       function script:Invoke-GraphRestRequest { }
+      function script:Get-MaesterGraphSetupClientId { }
       function script:Get-ServicePrincipal { }
       function script:Get-ManagementRoleAssignment { }
       function script:New-ServicePrincipal { }
@@ -18,8 +19,8 @@ Describe 'Reviewed deployment setup access (offline)' {
   BeforeEach {
     $script:savedAccount = $env:MAESTER_SETUP_ACCOUNT
     $script:savedClient = $env:MAESTER_SETUP_CLIENT_ID
-    $env:MAESTER_SETUP_ACCOUNT = 'operator@example.test'
-    $env:MAESTER_SETUP_CLIENT_ID = '99999999-9999-4999-8999-999999999999'
+    $env:MAESTER_SETUP_ACCOUNT = 'stale-operator@example.test'
+    $env:MAESTER_SETUP_CLIENT_ID = $null
     InModuleScope Maester-SetupConsent {
       $script:testState = @{
         tenant = '11111111-1111-4111-8111-111111111111'
@@ -34,6 +35,7 @@ Describe 'Reviewed deployment setup access (offline)' {
       }
       $script:parameters = @{
         TenantId = $script:testState.tenant; SubscriptionId = $script:testState.tenant
+        SetupAccount = 'operator@example.test'; SetupClientId = '99999999-9999-4999-8999-999999999999'
         PrincipalObjectId = $script:testState.principal
         ResourceId = '/subscriptions/11111111-1111-4111-8111-111111111111/resourceGroups/rg-test/providers/Microsoft.Web/sites/function-test'
         StorageAccount = [pscustomobject]@{ id = '/subscriptions/11111111-1111-4111-8111-111111111111/resourceGroups/rg-test/providers/Microsoft.Storage/storageAccounts/storage'; name = 'storage' }
@@ -44,6 +46,7 @@ Describe 'Reviewed deployment setup access (offline)' {
       Mock Join-Path {
         $global:setupGrantFixture
       } -ParameterFilter { $ChildPath -eq 'vendor/Azd.MaesterHooks/Grant-MaesterGraphPermissions.ps1' }
+      Mock Get-MaesterGraphSetupClientId { '99999999-9999-4999-8999-999999999999' }
       Mock Invoke-GraphRestRequest {
         param($Method, $Uri, $Body)
         if ($Method -ne 'GET') {
@@ -52,7 +55,7 @@ Describe 'Reviewed deployment setup access (offline)' {
           if ($Uri -eq 'https://graph.microsoft.com/v1.0/servicePrincipals') { return [pscustomobject]@{ id = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc'; appId = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb' } }
           return [pscustomobject]@{ id = 'created-assignment' }
         }
-        if ($Uri -like '*/me?*') { return [pscustomobject]@{ id = $script:testState.user; userPrincipalName = $env:MAESTER_SETUP_ACCOUNT } }
+        if ($Uri -like '*/me?*') { return [pscustomobject]@{ id = $script:testState.user; userPrincipalName = $script:parameters.SetupAccount } }
         if ($Uri -like "*/servicePrincipals/$($script:testState.principal)[?]*") {
           return [pscustomobject]@{ id = $script:testState.principal; appId = $script:testState.app; displayName = 'test-managed-identity'; servicePrincipalType = 'ManagedIdentity' }
         }
@@ -115,6 +118,19 @@ else { $plan }
     }
     $global:setupGraphApplied | Should -Be 0
   }
+  It 'hashes the selected actor and client and rejects a different verified client before writes' {
+    InModuleScope Maester-SetupConsent {
+      $plan = Get-MaesterSetupAccessPlan @parameters
+      $plan.details.setupAccount | Should -BeExactly 'operator@example.test'
+      $plan.details.setupClientId | Should -BeExactly '99999999-9999-4999-8999-999999999999'
+      Mock Get-MaesterGraphSetupClientId { '88888888-8888-4888-8888-888888888888' }
+      { Invoke-MaesterSetupAccessPlan -PlanParameters $parameters -ApprovedPlanHash $plan.planHash } |
+        Should -Throw '*differs from the verified Graph session*'
+      $testState.operations.Count | Should -Be 0
+    }
+    $global:setupGraphApplied | Should -Be 0
+  }
+
   It 'rejects missing and stale approval before every write' {
     InModuleScope Maester-SetupConsent {
       $plan = Get-MaesterSetupAccessPlan @parameters
@@ -313,5 +329,6 @@ Describe 'Consumer setup entrypoint contract' {
     $setup | Should -Not -Match 'MAIL_RECIPIENT'
     $setup | Should -Match 'if \(-not \$Apply\)'
     $wrapper | Should -Match "capability -eq 'DeploymentSetupAccess'"
+    $setup | Should -Not -Match 'Deploy-FunctionCode\.ps1'
   }
 }

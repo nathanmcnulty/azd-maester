@@ -245,6 +245,7 @@ if ($IncludeExchange) {
 }
 $accessPlanParameters = @{
   TenantId = $TenantId; SubscriptionId = $SubscriptionId; PrincipalObjectId = $principalId
+  SetupClientId = $setupClientId; SetupAccount = $setupAccount
   ResourceId = $functionApp.id; StorageAccount = $storageAccount; WebApp = $webApp; ArmHeaders = $armHeaders
   SecurityGroupObjectId = $SecurityGroupObjectId; SecurityGroupDisplayName = $SecurityGroupDisplayName
   PermissionProfile = $PermissionProfile; IncludeMailSend = [bool]$IncludeMailSend
@@ -273,7 +274,8 @@ Set-MaesterAzdEnvValue -EnvironmentName $EnvironmentName -Name 'SETUP_EXCHANGE_S
 Set-MaesterAzdEnvValue -EnvironmentName $EnvironmentName -Name 'SETUP_TEAMS_STATUS' -Value $teamsSetupStatus
 Set-MaesterAzdEnvValue -EnvironmentName $EnvironmentName -Name 'SETUP_AZURE_STATUS' -Value $azureSetupStatus
 foreach ($receiptName in @('EXO_APPROLE_ASSIGNMENT_IDS', 'TEAMS_READER_ROLE_ASSIGNMENT_IDS', 'AZURE_ROLE_ASSIGNMENT_IDS')) {
-  Set-MaesterAzdEnvJsonArray -EnvironmentName $EnvironmentName -Name $receiptName -Values @($accessResult.Receipts[$receiptName])
+  $previous = @(([string]$deploymentValues[$receiptName]) -split ';' | Where-Object { $_ })
+  Set-MaesterAzdEnvJsonArray -EnvironmentName $EnvironmentName -Name $receiptName -Values @($previous + $accessResult.Receipts[$receiptName])
 }
 if ($IncludeExchange) {
   Set-MaesterAzdEnvValue -EnvironmentName $EnvironmentName -Name 'EXO_SERVICE_PRINCIPAL_DISPLAY_NAME' -Value $accessResult.PrincipalDisplayName
@@ -285,23 +287,4 @@ if ($accessResult.EasyAuth) {
   $SecurityGroupObjectId = $accessResult.EasyAuth.securityGroupId
 }
 
-# ──────────────────────────────────────────────
-# Deploy Function App code via zip deploy
-# ──────────────────────────────────────────────
-
-$deployArgs = @{
-  SubscriptionId    = $SubscriptionId
-  TenantId          = $TenantId
-  ResourceGroupName = $resolvedResourceGroupName
-  FunctionAppName   = $functionAppName
-  Plan              = $Plan
-}
-if ($IncludeExchange) {
-  $deployArgs['IncludeExchange'] = $true
-}
-if ($IncludeTeams) {
-  $deployArgs['IncludeTeams'] = $true
-}
-
-& "$PSScriptRoot\Deploy-FunctionCode.ps1" @deployArgs
-
+Write-Host 'Function access setup completed. Review and authorize source publication separately.'

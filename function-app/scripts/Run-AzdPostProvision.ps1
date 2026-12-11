@@ -176,108 +176,12 @@ if ($envValues.Count -gt 0) {
   if (-not [string]::IsNullOrWhiteSpace($exoSpDisplayNameValue)) { $exoServicePrincipalDisplayNameFromEnv = $exoSpDisplayNameValue }
 }
 
-Write-Host 'Running postprovision function validation...'
-
-# When Exchange or Teams permissions were just provisioned, poll Graph API
-# to verify the app role assignments are visible before triggering validation.
-# This replaces a static 120-second delay with active polling that proceeds
-# as soon as the permissions are verified.
-$needsReplicationWait = $false
-if ($exchangeSetupStatusFromEnv -ne 'n/a' -and $exchangeSetupStatusFromEnv -eq 'configured') {
-  $needsReplicationWait = $true
-}
-if ($teamsSetupStatusFromEnv -ne 'n/a' -and $teamsSetupStatusFromEnv -eq 'configured') {
-  $needsReplicationWait = $true
-}
-if ($needsReplicationWait) {
-  # Retrieve the managed identity principal ID from azd env
-  $miPrincipalId = Get-EnvValue -Lines $envValues -Name 'FUNCTION_APP_MI_PRINCIPAL_ID'
-  if ($miPrincipalId) {
-    $pollInterval = 15
-    $maxWaitSeconds = 180
-    $elapsed = 0
-    $confirmed = $false
-    Write-Host "Polling Graph API to verify Exchange/Teams permission assignments (up to ${maxWaitSeconds}s)..."
-    while ($elapsed -lt $maxWaitSeconds) {
-      try {
-        $assignments = Invoke-GraphRestRequest -Method GET -Uri "https://graph.microsoft.com/v1.0/servicePrincipals/$miPrincipalId/appRoleAssignments" -TenantId $TenantId
-        $assignedRoles = @($assignments.value | ForEach-Object { $_.appRoleId })
-        # Exchange.ManageAsApp role ID: dc50a0fb-09a3-484d-be87-e023b12c6440
-        $exoReady = ($exchangeSetupStatusFromEnv -ne 'configured') -or ($assignedRoles -contains 'dc50a0fb-09a3-484d-be87-e023b12c6440')
-        # Check for any Teams-related app role assignment
-        $teamsReady = ($teamsSetupStatusFromEnv -ne 'configured') -or ($assignedRoles.Count -gt 0)
-        if ($exoReady -and $teamsReady) {
-          Write-Host "  Permission assignments confirmed in Graph after ${elapsed}s."
-          $confirmed = $true
-          break
-        }
-      } catch {
-        Write-Verbose "  Graph poll attempt failed: $($_.Exception.Message)"
-      }
-      Start-Sleep -Seconds $pollInterval
-      $elapsed += $pollInterval
-      Write-Host "  Waiting for permission replication... (${elapsed}s elapsed)"
-    }
-    if (-not $confirmed) {
-      Write-Warning "Permission verification timed out after ${maxWaitSeconds}s. Proceeding to validation (retry logic in function will handle any remaining delay)."
-    }
-  } else {
-    Write-Warning 'Managed identity principal ID not found in environment. Skipping permission verification polling.'
-  }
-}
-
-$validateOnProvision = $env:VALIDATE_FUNCTION_ON_PROVISION
-if ($validateOnProvision -and $validateOnProvision.Trim().ToLower() -eq 'true') {
-  $testParams = @{
-    SubscriptionId    = $SubscriptionId
-    ResourceGroupName = $ResourceGroupName
-    TimeoutMinutes    = 5
-  }
-  $testParams['FunctionAppName'] = Get-EnvValue -Lines $envValues -Name 'FUNCTION_APP_NAME'
-  $testParams['StorageAccountName'] = Get-EnvValue -Lines $envValues -Name 'STORAGE_ACCOUNT_NAME'
-  if ($TenantId) {
-    $testParams['TenantId'] = $TenantId
-  }
-
-  $testParams['PassThru'] = $true
-
-  # Temporarily relax error handling so validation errors stay non-fatal
-  $savedErrorActionPreference = $ErrorActionPreference
-  $ErrorActionPreference = 'Continue'
-  try {
-    $validationResult = & "$PSScriptRoot\Invoke-FunctionValidation.ps1" @testParams
-    if (-not $validationResult) {
-      $validationResult = [pscustomobject]@{
-        ValidationPassed  = $false
-        ExecutionComplete = $false
-        FunctionAppName   = 'unknown'
-        FinalStatus       = 'no result returned'
-        CompletedAt       = (Get-Date).ToString('o')
-      }
-    }
-  }
-  catch {
-    Write-Warning "Function validation encountered an error (non-fatal): $($_.Exception.Message)"
-    $validationResult = [pscustomobject]@{
-      ValidationPassed  = $false
-      ExecutionComplete = $false
-      FunctionAppName   = 'unknown'
-      FinalStatus       = "error: $($_.Exception.Message)"
-      CompletedAt       = (Get-Date).ToString('o')
-    }
-  }
-  finally {
-    $ErrorActionPreference = $savedErrorActionPreference
-  }
-}
-else {
-  Write-Host 'Function validation skipped (VALIDATE_FUNCTION_ON_PROVISION is not set to true).'
-  $validationResult = [pscustomobject]@{
-    ValidationPassed = 'skipped'
-    FunctionAppName  = 'n/a'
-    FinalStatus      = 'skipped'
-    CompletedAt      = (Get-Date).ToString('o')
-  }
+Write-Host 'Workload validation is pending separate source publication and an explicitly authorized validation run.'
+$validationResult = [pscustomobject]@{
+  ValidationPassed = 'pending'
+  FunctionAppName = 'n/a'
+  FinalStatus = 'pending separate publication and workload validation'
+  CompletedAt = 'n/a'
 }
 
 $armToken = az account get-access-token --subscription $SubscriptionId --resource https://management.azure.com/ --query accessToken -o tsv

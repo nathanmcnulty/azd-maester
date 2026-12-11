@@ -52,7 +52,7 @@ You can optionally enable additional data collection/connectivity for Maester by
 What this does:
 
 - runs preprovision checks/auth + interactive wizard
-- provisions infra and runs postprovision setup + validation hooks
+- provisions infrastructure and runs the postprovision access planner
 
 ## Modes
 
@@ -111,6 +111,10 @@ The generated setup summary in `outputs/<env>-setup-summary.md` includes tracked
 - Direct preprovision, setup, and postprovision runs require selecting the target with `azd env select <env>` and passing `-EnvironmentName <env>`; the hook verifies that selection and its Azure scope before changes.
 - Internal setup/validation: `scripts/Setup-PostDeploy.ps1`, `scripts/Invoke-FunctionValidation.ps1`
 - Function deployment: `scripts/Deploy-FunctionCode.ps1`
+  - Use the selected setup client and administrator account to review and explicitly apply the access plan.
+  - Run the deployment script with the exact subscription, tenant, resource group and Function app to prepare a ZIP and obtain a separate source publication plan.
+  - After reviewing the source publication plan, rerun with the same target, `-PreparedPackagePath`, `-Apply` and `-ApprovedPlanHash`. If submission is uncertain, inspect the active deployment before trying again.
+  - Source publication and workload validation each require a separate operator action.
 
 ## Runtime behavior
 

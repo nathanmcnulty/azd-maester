@@ -258,11 +258,11 @@
     {
       "path": "function-app/scripts/Deploy-FunctionCode.ps1",
       "sourceRepository": "nathanmcnulty/azd-maester-functionapp",
-      "sourceCommit": "60fb5c3bdf29af26d207cad936323b71948743d8",
-      "sha256": "BDD193409135F5EE23A2B289DE1885EBA25A1A4B74B813A1F3631FE38D648C62",
-      "sourceSha256": "CFB3EA5F416B01F509AB35C94F058B08993DA9DA51662F25848209D093D0DEDC",
+      "sourceCommit": "8af0fa2ae5fcbcfe78e144c5f3098789f1255512",
+      "sha256": "5A8A06AE3CB0BD44771D64998B6F70850E2A2F56E3C3D933A775C118D4E1E9C6",
+      "sourceSha256": "BCB64F1D1A4D77AB6AA7BD46E1F3E854D0ADFED4F3DEE7D76EE128EC1348AE8D",
       "sourceMatch": false,
-      "legacyReason": "Retained Maester 2.3 package builder with fresh enabled subscription and tenant verification before each upload attempt.",
+      "legacyReason": "Retained Maester 2.3 package contents with separately reviewed exact ZIP and target, refreshed ARM identity, and bounded single submission.",
       "previousMaintainedSha256": "394D769E7BB57C97756F1DC7A42A15F2669E37728DAEFBF099408BAA710A5310"
     },
     {
@@ -278,7 +278,7 @@
       "path": "function-app/scripts/Run-AzdPostProvision.ps1",
       "sourceRepository": "nathanmcnulty/azd-maester-functionapp",
       "sourceCommit": "8af0fa2ae5fcbcfe78e144c5f3098789f1255512",
-      "sha256": "0CE217E172347C3DC4DB24744FB7193FD8596B1DBFD6BCB31A970603A0894C26",
+      "sha256": "98F536462ABF434E0EBD2056FA73313AC5FDE5BA908909C5FBB69E3608B3BCEC",
       "sourceSha256": "5A8087FC63B7A8EC84E7F2044A85B7DB186F97CD0FA8ED604E769B5130677622",
       "sourceMatch": false,
       "legacyReason": "Forwards explicit approval controls and returns the plan before summary side effects; retains exact hosting-plan and resource summary bindings.",
@@ -288,7 +288,7 @@
       "path": "function-app/scripts/Setup-PostDeploy.ps1",
       "sourceRepository": "nathanmcnulty/azd-maester-functionapp",
       "sourceCommit": "8af0fa2ae5fcbcfe78e144c5f3098789f1255512",
-      "sha256": "C1B62C91F0B269493162EF2F3156738C31ADA0840014F6BA4F58A317FB72F3ED",
+      "sha256": "5AED0AF620A608D7D89D69F3E823C16880A75436EE0276873CD10A0EA5481BA1",
       "sourceSha256": "12BF9A052114F53D633A3B89484D9A33786FB4C3497F30614BB57D0CAE32C4CD",
       "sourceMatch": false,
       "legacyReason": "Reviewed Function setup consent with retained exact selected azd output checks before approval and apply.",
@@ -390,9 +390,10 @@
       "path": "function-app/scripts/Maester-SetupConsent.psm1",
       "sourceRepository": "nathanmcnulty/azd-maester-functionapp",
       "sourceCommit": "8af0fa2ae5fcbcfe78e144c5f3098789f1255512",
-      "sha256": "882453438119F56CE1C9FF3BFBFABB386C8AB2A97AD1285FF320BB39FBA20DBD",
+      "sha256": "A51A1BF10DD7D23A2B1CD1CB95C6B8C3FA59F4501992A5AD6FCB4E5A8C17EC34",
       "sourceSha256": "882453438119F56CE1C9FF3BFBFABB386C8AB2A97AD1285FF320BB39FBA20DBD",
-      "sourceMatch": true
+      "sourceMatch": false,
+      "legacyReason": "Passes the selected setup account and client into consent planning and validates the client against the live setup session before inventory."
     },
     {
       "path": "function-app/scripts/Resolve-DeploymentTargets.ps1",
