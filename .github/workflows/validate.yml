@@ -50,8 +50,22 @@ jobs:
             'function-app/infra/main.bicep',
             'azure-devops/infra/main.bicep'
           )) {
-            az bicep build --file $file --stdout | Out-Null
+            $compiled = az bicep build --file $file --stdout
             if ($LASTEXITCODE -ne 0) { throw "Bicep build failed: $file" }
+            if ($file -eq 'automation-account/infra/main.bicep') {
+              $template = $compiled | ConvertFrom-Json -ErrorAction Stop
+              foreach ($child in @(
+                @{ type = 'runbooks'; parameter = 'preserveRunbookOption' }
+                @{ type = 'schedules'; parameter = 'preserveScheduleOption' }
+              )) {
+                $resources = @($template.resources | Where-Object type -eq "Microsoft.Automation/automationAccounts/$($child.type)")
+                $condition = "[equals(parameters('$($child.parameter)'), 'false')]"
+                if ($resources.Count -ne 1 -or $resources[0].condition -cne $condition -or
+                    $template.parameters.($child.parameter).defaultValue -cne 'true') {
+                  throw "Compiled Automation template does not preserve the verified existing $($child.type) resource."
+                }
+              }
+            }
           }
       - name: Parse PowerShell
         run: |

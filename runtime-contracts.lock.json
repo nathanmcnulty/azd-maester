@@ -6,7 +6,7 @@
       "path": "automation-account/infra/main.bicep",
       "sourceRepository": "nathanmcnulty/azd-maester-azureautomation",
       "sourceCommit": "285a280b633ca77886bb0757478576e26c04914b",
-      "sha256": "8F3F2730D5B89B69B75C913A7E07B683B11B6D24F54EEA65C3E7EC67FFAC2977",
+      "sha256": "1A79490C4D31FD0C8827D2C54BAD49270FDF1D54A5313F49C2D6C8A3FA7B10E4",
       "sourceSha256": "782092D7DBD950DD2D58FE125B5F93002E0597A9DD6C2FDD28242997BDD17F15",
       "sourceMatch": false,
       "legacyReason": "Maintained Automation infrastructure uses PowerShell 7.6 with explicit storage and optional Web App binding outputs. Retained 2.3.0 runtime slice adopts exact reviewed package pin and pure assessment/invocation boundary while preserving catalog topology, setup, validation and publication behavior.",
@@ -34,7 +34,7 @@
       "path": "automation-account/scripts/Invoke-RunbookValidation.ps1",
       "sourceRepository": "nathanmcnulty/azd-maester-azureautomation",
       "sourceCommit": "285a280b633ca77886bb0757478576e26c04914b",
-      "sha256": "8F9E872E10BD8AEE6D13FA91DD06D08D644AAF805CE0F818E428241C2862428F",
+      "sha256": "1DB2961A580396787B4C1DFE65A45238BCA00349B01B13F53ED7E0DD8EAC94A4",
       "sourceSha256": "F88BFB870B6F5358543A50DF60FEC4EBD77057E62B58DABC12C6A4639D407405",
       "sourceMatch": false,
       "legacyReason": "Legacy signed deployment evidence stream checks remain in this validator. Maintained copy requires PowerShell 7.6."
@@ -43,7 +43,7 @@
       "path": "automation-account/scripts/Setup-PostDeploy.ps1",
       "sourceRepository": "nathanmcnulty/azd-maester-azureautomation",
       "sourceCommit": "0385b7973435a75922f9ad93b7ac8e053092d2a2",
-      "sha256": "A9B1D3A2ADCD7704302A7906570123D01763A08182CD5ACD9BA0BD6B4BD6A1B0",
+      "sha256": "C2EE141B770F9495048D087ED51D164D765C8BDB61A3BF70588B3E3E17EEED8A",
       "sourceSha256": "7FF0713904C4BFA5108D3314FAA63B289ED000764C5BEF4F5A3109569391B716",
       "sourceMatch": false,
       "legacyReason": "Retains catalog deployment and owned schedule bindings, verifies selected consent actors, and reviews runbook publication separately against exact bytes and live state.",
@@ -357,7 +357,7 @@
       "path": "automation-account/scripts/Run-AzdPreProvision.ps1",
       "sourceRepository": "nathanmcnulty/azd-maester-azureautomation",
       "sourceCommit": "201caff54f515d30e5d6d87aa882d722112cd58f",
-      "sha256": "EA57F3C275E7FBA62C4ECCFB1CFE2D6470F5595EC279C1CE016816872EE82C5A",
+      "sha256": "5BABC60079ABEB1E7165D0573313FDBA6664E415A285B3241EE1642D9FD0D425",
       "sourceSha256": "300E539C8E4F2B96325170EB57620DDA08F087079BA8AA615A5893C4BFA79C51",
       "sourceMatch": false,
       "legacyReason": "Legacy preprovision adapts the reviewed exact-owned association flow to its local selected-environment helper and explicit azd writes. Maintained copy requires PowerShell 7.6."
@@ -461,7 +461,7 @@
     },
     {
       "path": "automation-account/scripts/Run-AzdPostProvision.ps1",
-      "sha256": "6EF0B5326B6A364ED93B908F90EB82530412D9D968E0F6336A2BB74209193B6F",
+      "sha256": "E0FCF82034B5FB6194785E532F81BD9C4D91C31749B8FCCF0B48A9CE2987C33C",
       "reason": "Legacy postprovision reads receipts from the explicitly selected azd environment. Requires PowerShell 7.6. Splits access and publication from explicitly requested workload validation."
     },
     {

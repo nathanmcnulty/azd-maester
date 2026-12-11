@@ -17,6 +17,10 @@ param(
 
   [int]$TimeoutMinutes = 20,
 
+  [string]$ExpectedPrincipalId,
+  [ValidatePattern('^[a-f0-9]{64}$')]
+  [string]$ExpectedContentSha256,
+
   [switch]$PassThru
 )
 
@@ -34,6 +38,28 @@ $armHeaders = @{ Authorization = "Bearer $armToken" }
 $apiVersion = '2023-11-01'
 $jobId = [guid]::NewGuid().ToString()
 $basePath = "/subscriptions/$SubscriptionId/resourceGroups/$ResourceGroupName/providers/Microsoft.Automation/automationAccounts/$AutomationAccountName"
+
+if ($ExpectedPrincipalId -or $ExpectedContentSha256) {
+  $expectedPrincipal = [guid]::Empty
+  if (-not [guid]::TryParse($ExpectedPrincipalId, [ref]$expectedPrincipal) -or
+      $expectedPrincipal -eq [guid]::Empty -or -not $ExpectedContentSha256) {
+    throw 'Validation binding requires a verified principal and content hash.'
+  }
+  $account = Invoke-RestMethod -Method GET -Uri "https://management.azure.com${basePath}?api-version=$apiVersion" -Headers $armHeaders
+  if ($account.id -ine $basePath -or $account.identity.principalId -ine $expectedPrincipal.ToString()) {
+    throw 'Automation account or managed identity changed before validation.'
+  }
+  $runbookId = "$basePath/runbooks/$RunbookName"
+  $runbook = Invoke-RestMethod -Method GET -Uri "https://management.azure.com${runbookId}?api-version=2024-10-23" -Headers $armHeaders
+  if ($runbook.id -ine $runbookId -or $runbook.properties.state -cne 'Published' -or
+      $runbook.properties.runtimeEnvironment -cne 'PowerShell-76-Maester') {
+    throw 'Published retained runbook or runtime changed before validation.'
+  }
+  $content = [string](Invoke-RestMethod -Method GET -Uri "https://management.azure.com$runbookId/content?api-version=2024-10-23" -Headers $armHeaders)
+  $normalized = $content.TrimStart([char]0xFEFF).Replace("`r`n", "`n")
+  $observedHash = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($normalized))).ToLowerInvariant()
+  if ($observedHash -cne $ExpectedContentSha256) { throw 'Published runbook content changed before validation.' }
+}
 
 $jobBody = @{
   properties = @{

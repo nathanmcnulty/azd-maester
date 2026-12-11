@@ -99,7 +99,7 @@ The generated setup summary in `outputs/<env>-setup-summary.md` includes tracked
 - Automation runbook payload script (published into Automation): `scripts/Invoke-MaesterAutomationRunbook.ps1`
 - Runtime module versions and package hashes: [runtime package pins](docs/runtime-package-pins.md). The published runbook verifies package bytes itself because Automation does not enforce ARM `contentHash`. The weekly schedule is attached only after local runbook publication is confirmed.
 
-Preprovision preserves existing Automation jobSchedules and resource locks. It
+Preprovision preserves existing Automation runbooks, weekly schedules, job schedules, and resource locks. It
 reuses a schedule ID only when `AUTOMATION_OWNED_ACCOUNT_ID`,
 `AUTOMATION_OWNED_PRINCIPAL_ID`, and `AUTOMATION_OWNED_JOB_SCHEDULE_ID` in the
 selected azd environment match the live account and association. An existing
@@ -111,7 +111,7 @@ after verifying the published local runbook and exact live association.
 
 ## Runtime behavior
 
-- Weekly schedule (Sunday midnight UTC). To run at a different time or frequency, edit the `schedule` resource in `infra/main.bicep` (adjust `startTime`, `frequency`, `interval`, and `advancedSchedule.weekDays`), then re-run `azd provision`.
+- Weekly schedule (Sunday midnight UTC). For a different time or frequency, set the desired schedule in `infra/main.bicep` before first provisioning. Existing schedules require a separate, reviewed edit to the exact live schedule.
 - Outputs:
   - `archive/maester-report-<timestamp>.html.gz`
   - `latest/latest.html`

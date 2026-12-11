@@ -198,13 +198,15 @@ if ($envValues.Count -gt 0) {
 Write-Host 'Running postprovision runbook validation...'
 $validationStartedAt = [datetimeoffset]::UtcNow
 
-$automationAccountName = [string]$envValues['automationAccountName']
-if ([string]::IsNullOrWhiteSpace($automationAccountName)) { throw 'Automation account output is missing from the selected azd environment.' }
+$verification = & "$PSScriptRoot\Setup-PostDeploy.ps1" @setupParams -VerifyPublishedRunbook
+$automationAccountName = $verification.AutomationAccountName
 $testParams = @{
   SubscriptionId       = $SubscriptionId
   ResourceGroupName    = $ResourceGroupName
   AutomationAccountName = $automationAccountName
-  RunbookName          = 'maester-runbook'
+  RunbookName          = $verification.RunbookName
+  ExpectedPrincipalId  = $verification.PrincipalId
+  ExpectedContentSha256 = $verification.PublishedSha256
 }
 if ($TenantId) {
   $testParams['TenantId'] = $TenantId

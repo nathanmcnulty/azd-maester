@@ -41,6 +41,8 @@ BeforeAll {
         if ($command -like 'automation account list *') { return '[]' }
         if ($command -like 'rest --method GET *') {
           if ($command -like '*/jobSchedules?*') { return ($global:maesterOfflineScenario.ScheduleList | ConvertTo-Json -Depth 12 -Compress) }
+          if ($command -like '*/runbooks?*') { return ($global:maesterOfflineScenario.RunbookList | ConvertTo-Json -Depth 12 -Compress) }
+          if ($command -like '*/schedules?*') { return ($global:maesterOfflineScenario.WeeklyList | ConvertTo-Json -Depth 12 -Compress) }
           if ($command -like '*automationAccounts/aa-test?*') { return ($global:maesterOfflineScenario.Account | ConvertTo-Json -Depth 12 -Compress) }
           return ($global:maesterOfflineScenario.AccountList | ConvertTo-Json -Depth 12 -Compress)
         }
@@ -60,7 +62,9 @@ BeforeAll {
     param([string]$GroupExists = 'true')
     $values = @{ AZURE_ENV_NAME = 'test'; AZURE_SUBSCRIPTION_ID = 'sub-test'; AZURE_TENANT_ID = 'tenant-test'; AZURE_RESOURCE_GROUP = 'rg-test'; AZURE_LOCATION = 'westus' }
     $account = [pscustomobject]@{ id = $script:accountId; name = 'aa-test'; type = 'Microsoft.Automation/automationAccounts'; identity = @{ principalId = $script:principalId }; tags = @{ workload = 'maester'; solution = 'automation-account'; environment = 'test'; managedBy = 'azd' } }
-    @{ Values = $values; GroupExists = $GroupExists; AccountList = @{ value = @($account) }; Account = $account; ScheduleList = @{ value = @($script:owned, $script:unrelated) } }
+    $runbook = @{ id = "$script:accountId/runbooks/maester-runbook"; name = 'maester-runbook'; type = 'Microsoft.Automation/automationAccounts/runbooks' }
+    $weekly = @{ id = "$script:accountId/schedules/maester-weekly-sunday"; name = 'maester-weekly-sunday'; type = 'Microsoft.Automation/automationAccounts/schedules' }
+    @{ Values = $values; GroupExists = $GroupExists; RunbookList = @{ value = @($runbook) }; WeeklyList = @{ value = @($weekly) }; AccountList = @{ value = @($account) }; Account = $account; ScheduleList = @{ value = @($script:owned, $script:unrelated) } }
   }
 }
 
@@ -169,7 +173,19 @@ Describe 'Preprovision hook preserves Azure state' {
     $scenario.Values.AUTOMATION_OWNED_JOB_SCHEDULE_ID = $script:scheduleId
     Invoke-OfflinePreProvision -Scenario $scenario
     ($global:maesterOfflineCalls -join '|') | Should -Match "AUTOMATION_JOB_SCHEDULE_ID $($script:scheduleId)"
+    ($global:maesterOfflineCalls -join '|') | Should -Match 'AUTOMATION_PRESERVE_RUNBOOK true'
+    ($global:maesterOfflineCalls -join '|') | Should -Match 'AUTOMATION_PRESERVE_SCHEDULE true'
     ($global:maesterOfflineCalls -join '|') | Should -Not -Match 'DELETE|lock delete'
+  }
+
+  It 'rejects a missing child for an existing linked deployment before environment writes' {
+    $scenario = New-OfflineScenario
+    $scenario.Values.AUTOMATION_OWNED_ACCOUNT_ID = $script:accountId
+    $scenario.Values.AUTOMATION_OWNED_PRINCIPAL_ID = $script:principalId
+    $scenario.Values.AUTOMATION_OWNED_JOB_SCHEDULE_ID = $script:scheduleId
+    $scenario.RunbookList = @{ value = @() }
+    { Invoke-OfflinePreProvision -Scenario $scenario } | Should -Throw '*requires its exact runbook and schedule*'
+    ($global:maesterOfflineCalls -join '|') | Should -Not -Match 'env set'
   }
 
   It 'fails closed on a mismatched receipt before writing the jobSchedule ID' {

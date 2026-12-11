@@ -44,7 +44,8 @@ param(
   [switch]$AllowGraphContextReplacement,
   [switch]$Publication,
   [switch]$ApplyPublication,
-  [string]$ApprovedPublicationPlanHash
+  [string]$ApprovedPublicationPlanHash,
+  [switch]$VerifyPublishedRunbook
 )
 
 Set-StrictMode -Version Latest
@@ -293,7 +294,10 @@ function Assert-RetainedAutomationSelection {
   }
 }
 
-if ($ApplyPublication) { $Publication = $true }
+if ($VerifyPublishedRunbook -and ($Publication -or $ApplyPublication -or $ApprovedPublicationPlanHash -or $Apply -or $ApprovedPlanHash -or $InteractiveConsent)) {
+  throw 'Publication verification requires its own read-only invocation.'
+}
+if ($ApplyPublication -or $VerifyPublishedRunbook) { $Publication = $true }
 if ($Publication -and ($Apply -or $ApprovedPlanHash -or $InteractiveConsent)) {
   throw 'Access setup and runbook publication require separate approvals.'
 }
@@ -457,6 +461,18 @@ function Get-RetainedRunbookPublicationPlan {
 }
 
 $publicationCandidate = Get-RetainedRunbookPublicationPlan
+if ($VerifyPublishedRunbook) {
+  if ($publicationCandidate.Publish -or -not $publicationCandidate.Plan.details.existingAssociation -or
+      [string]::IsNullOrWhiteSpace($ownershipParameters.ReceiptAccountId)) {
+    throw 'Validation requires verified published local source and a recorded weekly association.'
+  }
+  return [pscustomobject]@{
+    AutomationAccountName = $automationAccountName
+    PrincipalId = $principalId
+    RunbookName = $runbookName
+    PublishedSha256 = $publicationCandidate.Plan.details.currentRunbookSha256
+  }
+}
 Write-Host ($publicationCandidate.Plan | ConvertTo-Json -Depth 30)
 if (-not $ApplyPublication) { return $publicationCandidate.Plan }
 $currentPublication = Get-RetainedRunbookPublicationPlan
@@ -507,16 +523,13 @@ $finalAutomationState = Get-MaesterPostDeployAutomationState
 if ([bool]$finalAutomationState.Resources.Existing -ne $existingAutomationResources) {
   throw 'The Automation association changed during postdeployment; refusing to recreate or overwrite it.'
 }
-if ($existingAutomationResources) {
-  # The legacy inventory API verifies ownership/state but omits runtimeEnvironment.
-  # Read the exact target again through the runtime-capable API; never infer it.
-  $finalRunbook = Invoke-RestMethod -Method GET -Uri "https://management.azure.com$runbookResourceUri" -Headers $armHeaders
-  $finalRunbookRecord = $finalRunbook | ConvertTo-Json -Depth 100 | ConvertFrom-Json -AsHashtable -ErrorAction Stop
-  Get-MaesterRunbookPreservationMetadata -ExpectedAccountId $expectedAutomationAccountId -Runbook $finalRunbookRecord | Out-Null
-  $finalRuntime = $finalRunbookRecord['properties']['runtimeEnvironment']
-  if ($finalRuntime -isnot [string] -or $finalRuntime -ine 'PowerShell-76-Maester') {
-    throw 'The existing runbook runtime binding changed during final postdeployment readback.'
-  }
+# Verify the same runtime and unchanged metadata on first attachment and reruns.
+$finalRunbook = Invoke-RestMethod -Method GET -Uri "https://management.azure.com$runbookResourceUri" -Headers $armHeaders
+$finalRunbookRecord = $finalRunbook | ConvertTo-Json -Depth 100 | ConvertFrom-Json -AsHashtable -ErrorAction Stop
+$finalMetadata = Get-MaesterRunbookPreservationMetadata -ExpectedAccountId $expectedAutomationAccountId -Runbook $finalRunbookRecord
+if ([string]$finalRunbookRecord['properties']['runtimeEnvironment'] -cne $currentPublication.Plan.details.runtime -or
+    (ConvertTo-MaesterCanonicalJson $finalMetadata) -cne (ConvertTo-MaesterCanonicalJson $currentPublication.Plan.details.runbookMetadata)) {
+  throw 'Runbook runtime or metadata changed after publication approval; refusing schedule or ownership writes.'
 }
 if ((Read-RetainedWeeklySchedule) -cne $originalScheduleProperties) {
   throw 'The Automation schedule properties changed during postdeployment.'

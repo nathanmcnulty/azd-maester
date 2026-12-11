@@ -2,15 +2,16 @@ Describe 'Retained Automation runbook publication' {
   BeforeAll {
     $root = Split-Path $PSScriptRoot -Parent
     $scriptPath = Join-Path $root 'scripts/Setup-PostDeploy.ps1'
+    $wrapper = Join-Path $root 'scripts/Run-AzdPostProvision.ps1'
     $harnessPath = Join-Path $TestDrive 'runbook-publication-harness.ps1'
     @'
-param([string]$LogPath, [string]$Approval, [int]$ScheduleInterval = 1, [switch]$ChangeDraft, [switch]$Existing)
+param([string]$LogPath, [string]$Approval, [int]$ScheduleInterval = 1, [switch]$ChangeDraft, [switch]$Existing, [switch]$ChangeRuntime, [switch]$Validate, [string]$RequestedGroup = 'rg-test')
 $ErrorActionPreference = 'Stop'
 $global:publicationFixture = @{
   subscription = '11111111-1111-4111-8111-111111111111'; tenant = '22222222-2222-4222-8222-222222222222'
   principal = '33333333-3333-4333-8333-333333333333'; job = '44444444-4444-4444-8444-444444444444'
   log = $LogPath; interval = $ScheduleInterval; changeDraft = [bool]$ChangeDraft
-  associated = [bool]$Existing; content = 'previous published runbook'; draft = ''
+  associated = [bool]$Existing; runtime = 'PowerShell-76-Maester'; changeRuntime = [bool]$ChangeRuntime; content = 'previous published runbook'; draft = ''
 }
 $f = $global:publicationFixture
 $f.scope = "/subscriptions/$($f.subscription)/resourceGroups/rg-test"
@@ -36,6 +37,7 @@ if ($Existing) {
 function global:az {
   $f = $global:publicationFixture
   $global:LASTEXITCODE = 0
+  if ($args[0] -eq 'cloud' -and $args[1] -eq 'show') { return 'AzureCloud' }
   if ($args[0] -eq 'rest' -and $args -contains '--subscription' -and $args -contains $f.subscription) {
     return @{ id = "/subscriptions/$($f.subscription)"; subscriptionId = $f.subscription; tenantId = $f.tenant; state = 'Enabled'; displayName = 'Fixture' } | ConvertTo-Json
   }
@@ -67,6 +69,7 @@ function global:Invoke-RestMethod {
     }
     if ($Method -eq 'POST' -and $path -ceq "$($f.runbook)/publish") {
       $f.content = $f.draft
+      if ($f.changeRuntime) { $f.runtime = 'another-runtime' }
       return
     }
     if ($Method -eq 'PUT' -and $path -ceq $f.jobId) { $f.associated = $true; return }
@@ -77,7 +80,7 @@ function global:Invoke-RestMethod {
   } }
   $schedule = [pscustomobject]@{ id = $f.schedule; name = 'maester-weekly-sunday'; type = 'Microsoft.Automation/automationAccounts/schedules'; properties = @{ interval = $f.interval } }
   $runbook = [pscustomobject]@{ id = $f.runbook; name = 'maester-runbook'; type = 'Microsoft.Automation/automationAccounts/runbooks'; location = 'westus2'; properties = [pscustomobject]@{
-    runbookType = 'PowerShell'; state = 'Published'; runtimeEnvironment = 'PowerShell-76-Maester'
+    runbookType = 'PowerShell'; state = 'Published'; runtimeEnvironment = $f.runtime
   } }
   switch ($path) {
     "$($f.scope)/providers/Microsoft.Storage/storageAccounts/sttestdata" {
@@ -98,6 +101,11 @@ function global:Invoke-RestMethod {
     default { throw "Unexpected read '$path'." }
   }
 }
+if ($Validate) {
+  & '__WRAPPER__' -EnvironmentName 'test' -SubscriptionId $f.subscription -TenantId $f.tenant `
+    -ResourceGroupName $RequestedGroup -ValidatePublishedRunbook
+  return
+}
 $parameters = @{
   EnvironmentName = 'test'; SubscriptionId = $f.subscription; TenantId = $f.tenant
   ResourceGroupName = 'rg-test'; Publication = $true
@@ -105,7 +113,7 @@ $parameters = @{
 if ($Approval) { $parameters.ApplyPublication = $true; $parameters.ApprovedPublicationPlanHash = $Approval }
 $result = & '__SETUP__' @parameters
 if ($result) { 'AUTOMATION_TEST_PLAN=' + ($result | ConvertTo-Json -Depth 30 -Compress) }
-'@.Replace('__SETUP__', $scriptPath.Replace("'", "''")) | Set-Content -LiteralPath $harnessPath
+'@.Replace('__SETUP__', $scriptPath.Replace("'", "''")).Replace('__WRAPPER__', $wrapper.Replace("'", "''")) | Set-Content -LiteralPath $harnessPath
   }
 
   BeforeEach {
@@ -144,6 +152,23 @@ if ($result) { 'AUTOMATION_TEST_PLAN=' + ($result | ConvertTo-Json -Depth 30 -Co
     $output -join "`n" | Should -Match 'draft differs from the approved source'
     @(Get-Content -LiteralPath $log).Count | Should -Be 1
     Get-Content -LiteralPath $log | Should -Match 'PUT .*/draft/content$'
+  }
+
+  It 'withholds first schedule attachment if the runbook runtime changed during publication' {
+    $output = & pwsh -NoLogo -NoProfile -File $harnessPath -LogPath $log -Approval $plan.planHash -ChangeRuntime 2>&1
+    $LASTEXITCODE | Should -Be 1
+    $output -join "`n" | Should -Match 'runtime or metadata changed'
+    @(Get-Content -LiteralPath $log).Count | Should -Be 2
+    (Get-Content -LiteralPath $log) -join "`n" | Should -Not -Match 'jobSchedules|azd set'
+  }
+
+  It 'rejects validation in a different resource group or without exact published source before any job write' {
+    foreach ($badGroup in @('rg-other', 'rg-test')) {
+      $output = & pwsh -NoLogo -NoProfile -File $harnessPath -LogPath $log -Validate -RequestedGroup $badGroup 2>&1
+      $LASTEXITCODE | Should -Be 1
+      $output -join "`n" | Should -Match 'deployment target\s+scope|requires verified published local source'
+      Test-Path -LiteralPath $log | Should -BeFalse
+    }
   }
 
   It 'publishes and confirms the approved bytes before schedule attachment and ownership receipts' {

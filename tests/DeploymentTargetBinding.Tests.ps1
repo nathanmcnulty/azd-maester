@@ -215,7 +215,9 @@ Describe 'Exact nested deployment target binding' {
       @($global:maesterPreprovCalls | Where-Object { $_ -match '^env set AUTOMATION_JOB_SCHEDULE_ID [^ ]+ -e B --cwd ' }).Count | Should -Be 1
       $global:maesterWizardSwitchEnv = $true
       { & $hook -SubscriptionId 'sub-B' -EnvironmentName 'B' } | Should -Throw
-      @($global:maesterPreprovCalls | Where-Object { $_ -like 'env set*' }).Count | Should -Be 1
+      @($global:maesterPreprovCalls | Where-Object { $_ -like 'env set*' }).Count | Should -Be 3
+      ($global:maesterPreprovCalls -join '|') | Should -Match 'AUTOMATION_PRESERVE_RUNBOOK false'
+      ($global:maesterPreprovCalls -join '|') | Should -Match 'AUTOMATION_PRESERVE_SCHEDULE false'
     }
     finally {
       foreach ($name in $saved.Keys) { [Environment]::SetEnvironmentVariable($name, $saved[$name]) }
