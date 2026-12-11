@@ -26,9 +26,11 @@ jobs:
         shell: bash
         run: PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s tests -p test_maester_release_report.py
       - name: Install test dependencies
-        run: Install-Module Pester -RequiredVersion 5.7.1 -Scope CurrentUser -Force
+        run: Install-Module Pester -RequiredVersion 6.2.0 -Scope CurrentUser -Force
       - name: Run repository tests
         run: |
+          # Select the pinned version even if the runner has another version installed.
+          Import-Module Pester -RequiredVersion 6.2.0 -ErrorAction Stop
           $result = Invoke-Pester -Path ./tests,./automation-account/tests,./container-app-job/tests,./function-app/tests,./azure-devops/tests -CI -PassThru
           if ($result.Result -ne 'Passed' -or $result.PassedCount -le 0 -or
               $result.FailedCount -ne 0 -or $result.SkippedCount -ne 0 -or
