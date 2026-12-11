@@ -4,6 +4,9 @@ param(
   [Parameter(Mandatory = $true)]
   [string]$SubscriptionId,
 
+  [Parameter(Mandatory = $false)]
+  [string]$TenantId,
+
   [Parameter(Mandatory = $true)]
   [string]$ResourceGroupName,
 
@@ -23,6 +26,11 @@ param(
 
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
+
+Import-Module (Join-Path $PSScriptRoot 'vendor/Azd.MaesterHooks/Maester-SetupHelpers.psm1') -Force
+if (-not $TenantId) { $TenantId = $env:AZURE_TENANT_ID }
+if (-not $TenantId) { throw 'Specify the selected tenant before submitting a Function deployment.' }
+$null = Get-AzCliSubscriptionContext -SubscriptionId $SubscriptionId -TenantId $TenantId
 
 $projectRoot = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
 $srcPath = Join-Path -Path $projectRoot -ChildPath 'src'
@@ -86,6 +94,7 @@ $maxRetries = 3
 $deployed = $false
 for ($attempt = 1; $attempt -le $maxRetries; $attempt++) {
   Write-Host "Zip deploy attempt $attempt of $maxRetries..."
+  $null = Get-AzCliSubscriptionContext -SubscriptionId $SubscriptionId -TenantId $TenantId
   $deployOutput = & az functionapp deployment source config-zip `
     --subscription $SubscriptionId `
     --resource-group $ResourceGroupName `

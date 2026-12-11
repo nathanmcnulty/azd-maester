@@ -285,6 +285,23 @@ Describe 'Exact nested deployment target binding' {
     foreach ($name in @('STORAGE_ACCOUNT_NAME', 'WEB_APP_NAME', 'WEB_APP_ENABLED')) {
       $bicep | Should -Match "output $name string"
     }
+    if ($variant -eq 'function-app') {
+      $bicep | Should -Match 'output FUNCTION_APP_NAME string'
+      $bicep | Should -Match 'output functionAppPrincipalId string'
+      $resolver = Get-Content -LiteralPath (Join-Path $repoRoot 'function-app/scripts/Resolve-DeploymentTargets.ps1') -Raw
+      foreach ($output in @('STORAGE_ACCOUNT_NAME', 'WEB_APP_ENABLED', 'WEB_APP_NAME')) {
+        $resolver | Should -Match "\['$output'\]"
+      }
+      $setup | Should -Match 'Assert-MaesterAzdTarget -EnvironmentName \$EnvironmentName'
+      $setup | Should -Match "-NameOutput 'functionAppName' -PrincipalOutput 'functionAppPrincipalId'"
+      $setup | Should -Match 'Deployment targets changed after setup planning\.'
+      $setup | Should -Match 'if \(-not \$Apply\)' -Because 'the setup must stop after planning without explicit apply'
+      $setup.IndexOf('Assert-CurrentSetupTargets' + "`n" + '$accessResult = Invoke-MaesterSetupAccessPlan', [StringComparison]::Ordinal) |
+        Should -BeGreaterThan -1
+      $setup.IndexOf('$accessResult = Invoke-MaesterSetupAccessPlan', [StringComparison]::Ordinal) |
+        Should -BeLessThan $setup.IndexOf("Set-MaesterAzdEnvValue -EnvironmentName `$EnvironmentName -Name 'EASY_AUTH_ENTRA_APP_OBJECT_ID'", [StringComparison]::Ordinal)
+      return
+    }
     $setup | Should -Match "Select-ExactMaesterResource -Payload .* -Name \(\[string\]\`$deploymentValues\['STORAGE_ACCOUNT_NAME'\]\)"
     $setup | Should -Match "\[string\]\`$deploymentValues\['WEB_APP_ENABLED'\] -eq 'true'"
     $setup | Should -Not -Match 'preferredWebAppName|preferredStorageAccountName'
@@ -315,15 +332,6 @@ Describe 'Exact nested deployment target binding' {
       $setup.IndexOf('$websiteContributorRoleId =', [StringComparison]::Ordinal) | Should -BeGreaterThan $webBinding
       $setup.IndexOf('Connect-ADOPS -Organization', [StringComparison]::Ordinal) | Should -BeGreaterThan $webBinding
       $setup | Should -Match 'Select-UniqueGraphApplication -Response \$existingAppsResponse'
-    }
-    if ($variant -eq 'function-app') {
-      $bicep | Should -Match 'output FUNCTION_APP_NAME string'
-      $bicep | Should -Match 'output functionAppPrincipalId string'
-      $setup | Should -Match "Select-ExactMaesterResource -Payload .* -Name \(\[string\]\`$deploymentValues\['FUNCTION_APP_NAME'\]\)"
-      $setup.IndexOf("-Name ([string]`$deploymentValues['FUNCTION_APP_NAME'])", [StringComparison]::Ordinal) |
-        Should -BeLessThan $setup.IndexOf('Grant-MaesterGraphPermissions.ps1', [StringComparison]::Ordinal)
-      $setup.IndexOf("`$principalId -ine [string]`$deploymentValues['functionAppPrincipalId']", [StringComparison]::Ordinal) |
-        Should -BeLessThan $firstReceiptWrite
     }
     if ($variant -eq 'automation-account') {
       $bicep | Should -Match 'output automationPrincipalId string'

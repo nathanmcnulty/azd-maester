@@ -259,10 +259,11 @@
       "path": "function-app/scripts/Deploy-FunctionCode.ps1",
       "sourceRepository": "nathanmcnulty/azd-maester-functionapp",
       "sourceCommit": "60fb5c3bdf29af26d207cad936323b71948743d8",
-      "sha256": "394D769E7BB57C97756F1DC7A42A15F2669E37728DAEFBF099408BAA710A5310",
+      "sha256": "BDD193409135F5EE23A2B289DE1885EBA25A1A4B74B813A1F3631FE38D648C62",
       "sourceSha256": "CFB3EA5F416B01F509AB35C94F058B08993DA9DA51662F25848209D093D0DEDC",
       "sourceMatch": false,
-      "legacyReason": "Maintained Function packager requires PowerShell 7.6 and accepts FC1/B1 with the shared 30-minute timeout."
+      "legacyReason": "Retained Maester 2.3 package builder with fresh enabled subscription and tenant verification before each upload attempt.",
+      "previousMaintainedSha256": "394D769E7BB57C97756F1DC7A42A15F2669E37728DAEFBF099408BAA710A5310"
     },
     {
       "path": "function-app/scripts/Invoke-FunctionValidation.ps1",
@@ -276,20 +277,22 @@
     {
       "path": "function-app/scripts/Run-AzdPostProvision.ps1",
       "sourceRepository": "nathanmcnulty/azd-maester-functionapp",
-      "sourceCommit": "60fb5c3bdf29af26d207cad936323b71948743d8",
-      "sha256": "BA2636082B7363031DF292006DB42FFBB7F0775904CE8ACDBB757C93854C807D",
-      "sourceSha256": "189D620292AD0845A4021ECEF0D5170697C93421A8E98D77CA3331D744093066",
+      "sourceCommit": "8af0fa2ae5fcbcfe78e144c5f3098789f1255512",
+      "sha256": "0CE217E172347C3DC4DB24744FB7193FD8596B1DBFD6BCB31A970603A0894C26",
+      "sourceSha256": "5A8087FC63B7A8EC84E7F2044A85B7DB186F97CD0FA8ED604E769B5130677622",
       "sourceMatch": false,
-      "legacyReason": "Legacy postprovision summary uses exact Function, storage, optional Web App, and linked hosting-plan identities instead of first-match inventory guesses. Maintained copy requires PowerShell 7.6."
+      "legacyReason": "Forwards explicit approval controls and returns the plan before summary side effects; retains exact hosting-plan and resource summary bindings.",
+      "previousMaintainedSha256": "BA2636082B7363031DF292006DB42FFBB7F0775904CE8ACDBB757C93854C807D"
     },
     {
       "path": "function-app/scripts/Setup-PostDeploy.ps1",
       "sourceRepository": "nathanmcnulty/azd-maester-functionapp",
-      "sourceCommit": "60fb5c3bdf29af26d207cad936323b71948743d8",
-      "sha256": "D928436FC0CEA9F990F16102FA612C44EAFDFA1A84582081F95201DFDE02DC1A",
-      "sourceSha256": "5733A8BF33511877AEE31F9D0A785AB4E1BD76E3692A9FCC4C32D7E288076946",
+      "sourceCommit": "8af0fa2ae5fcbcfe78e144c5f3098789f1255512",
+      "sha256": "C1B62C91F0B269493162EF2F3156738C31ADA0840014F6BA4F58A317FB72F3ED",
+      "sourceSha256": "12BF9A052114F53D633A3B89484D9A33786FB4C3497F30614BB57D0CAE32C4CD",
       "sourceMatch": false,
-      "legacyReason": "Legacy setup verifies exact Function, storage, and optional Web App identities before role or Easy Auth changes. Maintained copy requires PowerShell 7.6."
+      "legacyReason": "Reviewed Function setup consent with retained exact selected azd output checks before approval and apply.",
+      "previousMaintainedSha256": "D928436FC0CEA9F990F16102FA612C44EAFDFA1A84582081F95201DFDE02DC1A"
     },
     {
       "path": "function-app/src/host.json",
@@ -381,6 +384,22 @@
       "sourceCommit": "a3f9bc84c9b7551d34734d2a632aa5ea14d19fe2",
       "sha256": "EFA333C18D2A98100C0904F7255B75D165AB6A446F4537230693BAC870AC7994",
       "sourceSha256": "EFA333C18D2A98100C0904F7255B75D165AB6A446F4537230693BAC870AC7994",
+      "sourceMatch": true
+    },
+    {
+      "path": "function-app/scripts/Maester-SetupConsent.psm1",
+      "sourceRepository": "nathanmcnulty/azd-maester-functionapp",
+      "sourceCommit": "8af0fa2ae5fcbcfe78e144c5f3098789f1255512",
+      "sha256": "882453438119F56CE1C9FF3BFBFABB386C8AB2A97AD1285FF320BB39FBA20DBD",
+      "sourceSha256": "882453438119F56CE1C9FF3BFBFABB386C8AB2A97AD1285FF320BB39FBA20DBD",
+      "sourceMatch": true
+    },
+    {
+      "path": "function-app/scripts/Resolve-DeploymentTargets.ps1",
+      "sourceRepository": "nathanmcnulty/azd-maester-functionapp",
+      "sourceCommit": "8af0fa2ae5fcbcfe78e144c5f3098789f1255512",
+      "sha256": "651782A058C65BF52656707C132D8D3C37AD2FDECE86B54198B0FC2D41A738C2",
+      "sourceSha256": "651782A058C65BF52656707C132D8D3C37AD2FDECE86B54198B0FC2D41A738C2",
       "sourceMatch": true
     }
   ],
