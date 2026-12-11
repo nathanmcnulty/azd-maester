@@ -22,6 +22,9 @@ jobs:
         shell: pwsh
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Test release report offline
+        shell: bash
+        run: PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s tests -p test_maester_release_report.py
       - name: Install test dependencies
         run: |
           if ($PSVersionTable.PSVersion -lt [version]'7.6') { throw 'PowerShell 7.6 or newer is required.' }
@@ -29,7 +32,7 @@ jobs:
           Install-Module Pester -RequiredVersion 6.2.0 -Scope CurrentUser -Force
       - name: Run repository tests
         run: |
-          Import-Module Pester -RequiredVersion 6.2.0 -Force
+          Import-Module Pester -RequiredVersion 6.2.0 -Force -ErrorAction Stop
           Write-Host "Validation Pester: $((Get-Module Pester).Version)"
           $result = Invoke-Pester -Path ./tests,./automation-account/tests,./container-app-job/tests,./function-app/tests,./azure-devops/tests -CI -PassThru
           if ($result.Result -ne 'Passed' -or $result.PassedCount -le 0 -or

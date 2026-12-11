@@ -19,25 +19,20 @@ migration.
 | `function-app` | [`nathanmcnulty/azd-maester-functionapp`](https://github.com/nathanmcnulty/azd-maester-functionapp) | [`docs/backlog.json`](https://github.com/nathanmcnulty/azd-maester-functionapp/blob/main/docs/backlog.json) | `azd init -t nathanmcnulty/azd-maester-functionapp` | `cd function-app` then `azd up` |
 | `azure-devops` | [`nathanmcnulty/azd-maester-azuredevops`](https://github.com/nathanmcnulty/azd-maester-azuredevops) | [`docs/backlog.json`](https://github.com/nathanmcnulty/azd-maester-azuredevops/blob/main/docs/backlog.json) | `azd init -t nathanmcnulty/azd-maester-azuredevops` | `cd azure-devops` then `azd up` |
 
-Each standalone README names its corresponding `azd init -t` source.
 The retained Automation, Container Job, and Function runtimes pin Maester
-`2.3.0`. The retained Azure DevOps runtime pins `2.2.0`. The Container Job
-package pin covers the assessment runner. Deployment stays on hold until its
+2.3.0. The retained Azure DevOps runtime pins 2.2.0. The Container Job package
+pin covers the assessment runner. Deployment stays on hold until its
 PowerShell 7.6 image, bootstrap, and delivery paths are qualified.
 
-The standalone templates own their package pins. At the standalone revisions
-checked for this catalog update, Container Job pins `2.3.0`, while Automation,
-Function, and Azure DevOps pin `2.2.0`.
-[Container Job lock](https://github.com/nathanmcnulty/azd-maester-containerappjob/blob/8a21f795074e05ee005dee06a76e9bc4cef6cfe2/runtime-packages.lock.json) ·
-[Automation pin](https://github.com/nathanmcnulty/azd-maester-azureautomation/blob/5b0a8ad9c5a6ac2153b95ee1e596de5daa17ab71/infra/main.bicep) ·
-[Function lock](https://github.com/nathanmcnulty/azd-maester-functionapp/blob/76976139f2026917484a91223ba278e9aa1fc058/runtime-packages.lock.json) ·
-[Azure DevOps lock](https://github.com/nathanmcnulty/azd-maester-azuredevops/blob/80dd3bcab64cdbf5adafd7131f5ea47b378065f6/runtime-packages.lock.json)
+See the [bounded migration record](docs/retained-maester-230-migration.md)
+for the adopted draft bytes and the remaining consent work.
 
-The catalog's adoption of reviewed draft bytes and the remaining consent work
-are recorded in the [bounded migration record](docs/retained-maester-230-migration.md).
-The templates vendor shared hook/permission behavior and the optional report web app from
-[`azd-reference`](https://github.com/nathanmcnulty/azd-reference), with exact
-component revisions and hashes in `azd-components.lock.json`.
+Each standalone README names its own azd init source and documents its
+supported Maester pin. See the [verified release and host evidence](docs/maester-release-tracking.md)
+for the current snapshot and the catalog's read-only upstream release report.
+The standalone templates vendor shared hooks, permissions and the optional
+report web app from [azd-reference](https://github.com/nathanmcnulty/azd-reference).
+Each host records exact component revisions and hashes in azd-components.lock.json.
 
 Route future host defects and implementation work to the corresponding
 standalone repository and its `docs/backlog.json`. This catalog backlog tracks
