@@ -228,7 +228,7 @@ Describe 'Exact nested deployment target binding' {
     }
   }
 
-  It 'blocks each other pinned preprovision wizard when the current azd selection differs' -ForEach @('container-app-job', 'azure-devops', 'function-app') {
+  It 'blocks Azure DevOps and Function preprovision wizards when the current azd selection differs' -ForEach @('azure-devops', 'function-app') {
     $hook = Join-Path $repoRoot "$_/scripts/Run-AzdPreProvision.ps1"
     $savedName = $env:AZURE_ENV_NAME
     $savedSubscription = $env:AZURE_SUBSCRIPTION_ID
@@ -302,6 +302,21 @@ Describe 'Exact nested deployment target binding' {
         Should -BeLessThan $setup.IndexOf('Invoke-RestMethod -Method PUT -Uri "https://management.azure.com$draftUri"', [StringComparison]::Ordinal)
       return
     }
+    if ($variant -eq 'container-app-job') {
+      $bicep | Should -Match 'output containerAppJobPrincipalId string'
+      $resolver = Get-Content -LiteralPath (Join-Path $repoRoot 'container-app-job/scripts/Resolve-DeploymentTargets.ps1') -Raw
+      foreach ($output in @('STORAGE_ACCOUNT_NAME', 'WEB_APP_ENABLED', 'WEB_APP_NAME')) {
+        $resolver | Should -Match "\['$output'\]"
+      }
+      $setup | Should -Match 'Assert-MaesterAzdTarget -EnvironmentName \$EnvironmentName'
+      $setup | Should -Match "-NameOutput 'containerAppJobName' -PrincipalOutput 'containerAppJobPrincipalId'"
+      $setup.IndexOf('Assert-CurrentSetupTargets' + "`n" + '$accessResult = Invoke-MaesterSetupAccessPlan', [StringComparison]::Ordinal) |
+        Should -BeGreaterThan -1
+      $setup.IndexOf('$accessResult = Invoke-MaesterSetupAccessPlan', [StringComparison]::Ordinal) |
+        Should -BeLessThan $setup.IndexOf("Set-MaesterAzdEnvValue -EnvironmentName `$EnvironmentName -Name 'EASY_AUTH_ENTRA_APP_OBJECT_ID'", [StringComparison]::Ordinal)
+      $setup | Should -Not -Match 'storage file upload|listKeys|Build-MaesterImage\.ps1'
+      return
+    }
     if ($variant -eq 'function-app') {
       $bicep | Should -Match 'output FUNCTION_APP_NAME string'
       $bicep | Should -Match 'output functionAppPrincipalId string'
@@ -360,14 +375,6 @@ Describe 'Exact nested deployment target binding' {
       $setup.IndexOf("`$principalId -ine [string]`$deploymentValues['automationPrincipalId']", [StringComparison]::Ordinal) |
         Should -BeLessThan $setup.IndexOf('$readerAssignmentPath =', [StringComparison]::Ordinal)
     }
-    if ($variant -eq 'container-app-job') {
-      $bicep | Should -Match 'output containerAppJobPrincipalId string'
-      $setup.IndexOf('-Payload $jobsPayload', [StringComparison]::Ordinal) |
-        Should -BeLessThan $setup.IndexOf('$readerAssignmentPath =', [StringComparison]::Ordinal)
-      $setup | Should -Match "\`$deploymentValues\['containerAppJobName'\]"
-      $setup | Should -Match "\`$deploymentValues\['acrName'\]"
-      $setup.IndexOf("`$principalId -ine [string]`$deploymentValues['containerAppJobPrincipalId']", [StringComparison]::Ordinal) |
-        Should -BeLessThan $setup.IndexOf('$readerAssignmentPath =', [StringComparison]::Ordinal)
-    }
+
   }
 }

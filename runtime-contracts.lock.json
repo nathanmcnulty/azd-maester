@@ -111,12 +111,12 @@
     {
       "path": "container-app-job/scripts/Setup-PostDeploy.ps1",
       "sourceRepository": "nathanmcnulty/azd-maester-containerappjob",
-      "sourceCommit": "6aa18dcd359f1f175485f87082cc70cbd2816e79",
-      "sha256": "4E3A4A828C2325D3D786E9A0843F51286CF032656E3D2DE80025D89FCB9EAE25",
-      "sourceSha256": "2A175ACE3B7454110BFE2BC40C61167AF2B7264F18550D67AEC35970065F17BD",
+      "sourceCommit": "939b52eb0299ddb7171b1aaf4fb26d8c0a306af7",
+      "sha256": "45EB30FF7F2F5C1D7502BE0B75A9A55EBB70C01BC7251FF9DC63C7CDEC844173",
+      "sourceSha256": "F21F24F068DFE3FB0E3B1320EB0E7B965BE2BFA4637BE0E95F21995E65DAFD42",
       "sourceMatch": false,
-      "legacyReason": "Retained Container assessment slice upgrades only the pinned Maester package and structured result/JUnit/report boundary, disables drift discovery, and delivers the local gate module through existing Files publication. Host, consent, lifecycle receipts and keyless migration remain separate; retained topology/access/schedule behavior is preserved.",
-      "previousMaintainedSha256": "5403762BDA2609A78E15F85793660EE874D832E357CB38DF6C4B95AB9329ECFE"
+      "legacyReason": "Uses reviewed consent and exact selected azd account identity, preserves ownership receipts, and leaves runtime source delivery and workload execution under the retained host qualification hold.",
+      "previousMaintainedSha256": "4E3A4A828C2325D3D786E9A0843F51286CF032656E3D2DE80025D89FCB9EAE25"
     },
     {
       "path": "azure-devops/infra/main.bicep",
@@ -436,6 +436,23 @@
       "sha256": "7811C1CBE2EDB69469970EB243FD704FD1A2B545EF624DA7719A149236483505",
       "sourceSha256": "7811C1CBE2EDB69469970EB243FD704FD1A2B545EF624DA7719A149236483505",
       "sourceMatch": true
+    },
+    {
+      "path": "container-app-job/scripts/Resolve-DeploymentTargets.ps1",
+      "sourceRepository": "nathanmcnulty/azd-maester-containerappjob",
+      "sourceCommit": "939b52eb0299ddb7171b1aaf4fb26d8c0a306af7",
+      "sha256": "736507F3B75A9B2B790011F312F64E81B89EE1D4BC9C92F0A4198DFBE39E579A",
+      "sourceSha256": "736507F3B75A9B2B790011F312F64E81B89EE1D4BC9C92F0A4198DFBE39E579A",
+      "sourceMatch": true
+    },
+    {
+      "path": "container-app-job/scripts/Maester-SetupConsent.psm1",
+      "sourceRepository": "nathanmcnulty/azd-maester-containerappjob",
+      "sourceCommit": "939b52eb0299ddb7171b1aaf4fb26d8c0a306af7",
+      "sha256": "ADA99F285F31DF16745746990ECAA318CAA90B9D96813EDD93F0D68C85EF38C4",
+      "sourceSha256": "BC6D8AA8C0ABE2D3392A0B6F114564CA1F964156462B2F445914145D22343358",
+      "sourceMatch": false,
+      "legacyReason": "Shares the verified setup client, account, and historical receipt handling of the separately maintained retained Function and Automation copies."
     }
   ],
   "localFiles": [
@@ -466,8 +483,8 @@
     },
     {
       "path": "container-app-job/scripts/Run-AzdPostProvision.ps1",
-      "sha256": "BED2054E81D44A28F28CDC8396C6EABC0EB511EAE68928F7284B664CDEEE8243",
-      "reason": "Legacy postprovision reads receipts from the explicitly selected azd environment."
+      "sha256": "DFDC27D01443F8A8969CE13DE47B7DAC81A4BDB332C6C506E88959A611C89F62",
+      "reason": "Legacy postprovision reads receipts from the explicitly selected azd environment. Returns access plans before summary side effects and keeps workload execution under the retained host qualification hold."
     },
     {
       "path": "azure-devops/scripts/Run-AzdPostProvision.ps1",
@@ -476,8 +493,8 @@
     },
     {
       "path": "container-app-job/scripts/Run-AzdPreProvision.ps1",
-      "sha256": "5256D291F4BAD700147658105DE047316816E50BDCD1F8C4362EFEDB35A4ED4B",
-      "reason": "Legacy preprovision checks the selected azd environment before invoking the pinned wizard."
+      "sha256": "C8C1995106FCB27BA01B35F55585BC8388ACDB2B86ECEABF707EBE45E48EA12F",
+      "reason": "Legacy preprovision checks the selected azd environment before invoking the pinned wizard. Enforces the retained host qualification hold after read-only selection checks."
     },
     {
       "path": "azure-devops/scripts/Run-AzdPreProvision.ps1",

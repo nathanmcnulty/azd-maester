@@ -127,7 +127,8 @@ The generated setup summary in `outputs/<env>-setup-summary.md` includes tracked
 - Direct preprovision, setup, and postprovision runs require selecting the target with `azd env select <env>` and passing `-EnvironmentName <env>`; the hook verifies that selection and its Azure scope before changes.
 - Internal setup/validation: `scripts/Setup-PostDeploy.ps1`, `scripts/Invoke-JobValidation.ps1`
 - Container runner script (uploaded to Azure Files): `scripts/Invoke-MaesterContainerJob.ps1`
-- ACR image build: `scripts/Build-MaesterImage.ps1`, `Dockerfile`
+- For an existing, separately selected host, use `scripts/Setup-PostDeploy.ps1` to review an access plan and apply it only with `-Apply -ApprovedPlanHash`. Access setup leaves the image, runner files, and job execution untouched.
+- The ACR image build and deployment sources (`scripts/Build-MaesterImage.ps1`, `Dockerfile`) are retained for qualification. Both root and nested azd provisioning honor the deployment hold.
 
 ## Runtime behavior
 
