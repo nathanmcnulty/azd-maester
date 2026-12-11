@@ -74,6 +74,8 @@ Describe 'Maester Web App security group wizard validation' {
           INCLUDE_EXCHANGE = 'false'
           INCLUDE_TEAMS = 'false'
           INCLUDE_AZURE = 'false'
+          MAESTER_SETUP_CLIENT_ID = '99999999-9999-4999-8999-999999999999'
+          MAESTER_SETUP_ACCOUNT = 'test.operator@example.invalid'
           SECURITY_GROUP_OBJECT_ID = '{AAAAAAAA-BBBB-4CCC-8DDD-EEEEEEEEEEEE}'
         }
       }
@@ -117,6 +119,8 @@ Describe 'Maester Web App security group wizard validation' {
           INCLUDE_EXCHANGE = 'false'
           INCLUDE_TEAMS = 'false'
           INCLUDE_AZURE = 'false'
+          MAESTER_SETUP_CLIENT_ID = '99999999-9999-4999-8999-999999999999'
+          MAESTER_SETUP_ACCOUNT = 'test.operator@example.invalid'
           SECURITY_GROUP_OBJECT_ID = 'invalid-but-disabled'
         }
       }
