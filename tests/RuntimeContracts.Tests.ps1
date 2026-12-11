@@ -41,3 +41,31 @@ Describe 'Independent legacy runtime contracts' {
     }
   }
 }
+
+Describe 'Retained shared setup components' {
+  It 'matches the four host pins and verifies every copied file' {
+    $sharedRoot = Join-Path $repoRoot 'shared'
+    $shared = Get-Content -LiteralPath (Join-Path $sharedRoot 'azd-components.lock.json') -Raw | ConvertFrom-Json
+    $shared.manifestVersion | Should -BeExactly '1.0'
+    $shared.components.id | Sort-Object | Should -Be @('graph-delegated-authentication', 'maester-azd-hooks')
+    $mapped = foreach ($component in $shared.components) {
+      $copy = $component | ConvertTo-Json -Depth 10 | ConvertFrom-Json
+      $hostPrefix = if ($copy.id -eq 'maester-azd-hooks') { 'scripts/vendor/Azd.MaesterHooks/' } else { 'scripts/vendor/Azd.GraphAuthentication/' }
+      $sharedPrefix = if ($copy.id -eq 'maester-azd-hooks') { 'scripts/' } else { 'Azd.GraphAuthentication/' }
+      foreach ($file in $copy.files) {
+        $file.target | Should -BeLike "$sharedPrefix*"
+        $file.target.Substring($sharedPrefix.Length) | Should -Match '^[A-Za-z0-9.-]+$'
+        $path = Join-Path $sharedRoot $file.target
+        (Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash.ToLowerInvariant() |
+          Should -BeExactly $file.sha256 -Because $file.target
+        $file.target = $hostPrefix + [IO.Path]::GetFileName($file.target)
+      }
+      $copy | ConvertTo-Json -Depth 10 -Compress
+    }
+    foreach ($variant in @('automation-account', 'azure-devops', 'container-app-job', 'function-app')) {
+      $hostLock = Get-Content -LiteralPath (Join-Path $repoRoot "$variant/azd-components.lock.json") -Raw | ConvertFrom-Json
+      $hostPins = @($hostLock.components | Where-Object id -in $shared.components.id | ForEach-Object { $_ | ConvertTo-Json -Depth 10 -Compress })
+      $hostPins | Should -Be $mapped -Because $variant
+    }
+  }
+}

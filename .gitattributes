@@ -1,2 +1,4 @@
 **/vendor/** text eol=lf
 azd-components.lock.json text eol=lf
+shared/scripts/** text eol=lf
+shared/Azd.GraphAuthentication/** text eol=lf

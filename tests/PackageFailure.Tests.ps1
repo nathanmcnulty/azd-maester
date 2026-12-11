@@ -1,6 +1,6 @@
 Describe 'Locked Function module packaging' {
   AfterAll {
-    foreach ($name in 'RUNNER_TEST_TEMP_ROOT', 'RUNNER_TEST_PLAN') {
+    foreach ($name in 'RUNNER_TEST_TEMP_ROOT', 'RUNNER_TEST_PLAN', 'RUNNER_TEST_EXPECTED_TENANT') {
       [Environment]::SetEnvironmentVariable($name, $null, 'Process')
     }
   }
@@ -16,10 +16,15 @@ function Invoke-WebRequest {
   Set-Content -LiteralPath $OutFile -Value 'untrusted bytes'
 }
 function az {
-  Set-Content -LiteralPath (Join-Path $env:TEMP 'az-called') -Value 'yes'
   $global:LASTEXITCODE = 0
+  if (($args -join ' ') -eq 'rest --method get --url https://management.azure.com/subscriptions/11111111-1111-4111-8111-111111111111?api-version=2022-12-01 --subscription 11111111-1111-4111-8111-111111111111 --output json') {
+    return '{"id":"/subscriptions/11111111-1111-4111-8111-111111111111","subscriptionId":"11111111-1111-4111-8111-111111111111","tenantId":"22222222-2222-4222-8222-222222222222","displayName":"Fixture","state":"Enabled"}'
+  }
+  Set-Content -LiteralPath (Join-Path $env:TEMP 'az-called') -Value 'yes'
+  throw 'Unexpected CLI operation in the package fixture.'
 }
-& '__DEPLOY_SCRIPT__' -SubscriptionId '11111111-1111-4111-8111-111111111111' `
+$tenantId = if ($env:RUNNER_TEST_EXPECTED_TENANT) { $env:RUNNER_TEST_EXPECTED_TENANT } else { '22222222-2222-4222-8222-222222222222' }
+& '__DEPLOY_SCRIPT__' -SubscriptionId '11111111-1111-4111-8111-111111111111' -TenantId $tenantId `
   -ResourceGroupName 'rg-test' -FunctionAppName 'func-test' -Plan $env:RUNNER_TEST_PLAN
 '@.Replace('__DEPLOY_SCRIPT__', $deployPath.Replace("'", "''"))
     $harnessPath = Join-Path $TestDrive 'package-harness.ps1'

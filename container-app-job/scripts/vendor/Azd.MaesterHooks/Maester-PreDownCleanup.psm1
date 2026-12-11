@@ -241,11 +241,18 @@ function Invoke-MaesterStandardPreDownCleanup {
   param(
     [Parameter(Mandatory = $true)]
     [ValidateSet('AUTOMATION_MI_PRINCIPAL_ID', 'FUNCTION_APP_MI_PRINCIPAL_ID', 'CONTAINER_JOB_MI_PRINCIPAL_ID')]
-    [string]$ManagedIdentityPrincipalEnvName
+    [string]$ManagedIdentityPrincipalEnvName,
+
+    [ValidateNotNullOrEmpty()]
+    [hashtable]$SelectedEnvironmentValues
   )
 
-  $envValues = Get-AzdEnvironmentValues
+  $hasSnapshot = $PSBoundParameters.ContainsKey('SelectedEnvironmentValues')
+  $envValues = if ($hasSnapshot) { $SelectedEnvironmentValues } else { Get-AzdEnvironmentValues }
   if (-not $envValues -or $envValues.Count -eq 0) {
+    if ($hasSnapshot) {
+      throw 'The selected azd environment snapshot is empty.'
+    }
     Write-Warning 'Could not load azd environment values during predown cleanup. Skipping.'
     return
   }
@@ -259,6 +266,15 @@ function Invoke-MaesterStandardPreDownCleanup {
   $azureRoleAssignmentIds = @(ConvertFrom-JsonArrayOrEmpty -Json (Get-AzdEnvironmentValue -Values $envValues -Name 'AZURE_ROLE_ASSIGNMENT_IDS'))
   $exoAppRoleAssignmentIds = @(ConvertFrom-JsonArrayOrEmpty -Json (Get-AzdEnvironmentValue -Values $envValues -Name 'EXO_APPROLE_ASSIGNMENT_IDS'))
   $exoServicePrincipalDisplayName = Get-AzdEnvironmentValue -Values $envValues -Name 'EXO_SERVICE_PRINCIPAL_DISPLAY_NAME'
+
+  if ($hasSnapshot) {
+    if ([string]::IsNullOrWhiteSpace($subscriptionId)) {
+      throw 'The selected azd environment snapshot must include AZURE_SUBSCRIPTION_ID for cleanup.'
+    }
+    if (-not [string]::IsNullOrWhiteSpace($exoServicePrincipalDisplayName)) {
+      throw 'Scoped cleanup cannot run legacy Exchange RBAC removal. Resolve recorded Exchange ownership with the designated operator before retrying.'
+    }
+  }
 
   Remove-TrackedDirectoryRoleAssignments -SubscriptionId $subscriptionId -AssignmentIds $teamsRoleAssignmentIds
   Remove-TrackedAzureRoleAssignments -SubscriptionId $subscriptionId -RoleAssignmentIds $azureRoleAssignmentIds

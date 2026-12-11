@@ -87,6 +87,12 @@ param jobScheduleId string = newGuid()
 // Standardized parameters and tags for consistency with function-app and container-app-job
 var automationAccountName = 'aa-${toLower(environmentName)}'
 var scheduleName = 'maester-weekly-sunday'
+@allowed(['true', 'false'])
+param preserveRunbookOption string = 'true'
+
+@allowed(['true', 'false'])
+param preserveScheduleOption string = 'true'
+
 var runbookName = 'maester-runbook'
 var runtimeEnvironmentName = 'PowerShell-76-Maester'
 var resourceSuffix = toLower(uniqueString(resourceGroup().id, environmentName))
@@ -373,7 +379,7 @@ resource runtimePackageMicrosoftTeams 'Microsoft.Automation/automationAccounts/r
   }
 }
 
-resource runbook 'Microsoft.Automation/automationAccounts/runbooks@2024-10-23' = {
+resource runbook 'Microsoft.Automation/automationAccounts/runbooks@2024-10-23' = if (preserveRunbookOption == 'false') {
   name: runbookName
   parent: automationAccount
   location: location
@@ -481,7 +487,7 @@ resource variableWebAppResourceGroupName 'Microsoft.Automation/automationAccount
   }
 }
 
-resource schedule 'Microsoft.Automation/automationAccounts/schedules@2023-11-01' = {
+resource schedule 'Microsoft.Automation/automationAccounts/schedules@2023-11-01' = if (preserveScheduleOption == 'false') {
   name: scheduleName
   parent: automationAccount
   properties: {

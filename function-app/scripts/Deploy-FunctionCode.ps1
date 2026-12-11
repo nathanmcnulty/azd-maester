@@ -4,6 +4,9 @@ param(
   [Parameter(Mandatory = $true)]
   [string]$SubscriptionId,
 
+  [Parameter(Mandatory = $false)]
+  [string]$TenantId,
+
   [Parameter(Mandatory = $true)]
   [string]$ResourceGroupName,
 
@@ -18,112 +21,310 @@ param(
 
   [Parameter(Mandatory = $false)]
   [ValidateSet('FC1', 'B1')]
-  [string]$Plan = 'FC1'
+  [string]$Plan = 'FC1',
+
+  [Parameter(Mandatory = $false)]
+  [ValidateRange(1, 3600)]
+  [int]$DeploymentTimeoutSeconds = 600,
+
+  [string]$PreparedPackagePath,
+  [switch]$Apply,
+  [string]$ApprovedPlanHash
 )
 
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
+Import-Module (Join-Path $PSScriptRoot 'vendor/Azd.MaesterHooks/Maester-SetupHelpers.psm1')
+Import-Module (Join-Path $PSScriptRoot 'vendor/Azd.MaesterHooks/Maester-ConsentPlan.psm1')
+if ([string]::IsNullOrWhiteSpace($TenantId)) { $TenantId = $env:AZURE_TENANT_ID }
+if ([string]::IsNullOrWhiteSpace($TenantId)) {
+  throw 'TenantId is required. Pass -TenantId or set AZURE_TENANT_ID to the expected tenant.'
+}
+# Fail before package preparation or module downloads, independently of the caller.
+$target = Get-AzCliSubscriptionContext -SubscriptionId $SubscriptionId -TenantId $TenantId
+$SubscriptionId = $target.id
+$TenantId = $target.tenantId
+
+if ($ResourceGroupName -notmatch '^[A-Za-z0-9_().-]{1,90}$' -or $FunctionAppName -notmatch '^[A-Za-z0-9][A-Za-z0-9-]{1,58}[A-Za-z0-9]$') {
+  throw 'Specify an exact Function app and resource group name.'
+}
+if ($Apply -and ([string]::IsNullOrWhiteSpace($PreparedPackagePath) -or $ApprovedPlanHash -cnotmatch '^[a-f0-9]{64}$')) {
+  throw 'Applying source publication requires the prepared ZIP and its approved plan hash.'
+}
+
 $projectRoot = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
-$srcPath = Join-Path -Path $projectRoot -ChildPath 'src'
+$temporaryRoot = (Resolve-Path -LiteralPath $env:TEMP -ErrorAction Stop).ProviderPath
+if ($PreparedPackagePath) {
+  $package = Get-Item -LiteralPath $PreparedPackagePath -ErrorAction Stop
+  if ($package.PSIsContainer -or $package.Extension -ine '.zip') { throw 'The prepared package must be an existing ZIP file.' }
+  $zipPath = $package.FullName
+} else {
+  $srcPath = Join-Path -Path $projectRoot -ChildPath 'src'
 
-if (-not (Test-Path -Path $srcPath -PathType Container)) {
-  throw "Function app source directory was not found: $srcPath"
-}
-
-$requiredFiles = @('host.json', 'requirements.psd1', 'profile.ps1')
-foreach ($file in $requiredFiles) {
-  $filePath = Join-Path -Path $srcPath -ChildPath $file
-  if (-not (Test-Path -Path $filePath)) {
-    throw "Required function app file is missing: $filePath"
+  if (-not (Test-Path -Path $srcPath -PathType Container)) {
+    throw "Function app source directory was not found: $srcPath"
   }
-}
 
-$triggerPath = Join-Path -Path $srcPath -ChildPath 'MaesterTimerTrigger'
-if (-not (Test-Path -Path $triggerPath -PathType Container)) {
-  throw "Timer trigger function directory was not found: $triggerPath"
-}
-
-# Create a unique staging copy without modifying the source tree.
-$stagingPath = Join-Path -Path $env:TEMP -ChildPath "func-staging-$([guid]::NewGuid().ToString('N'))"
-Copy-Item -Path $srcPath -Destination $stagingPath -Recurse -Force
-
-$hostJsonPath = Join-Path -Path $stagingPath -ChildPath 'host.json'
-
-# Bundle exact, SHA-256 verified modules for every hosting plan. Managed
-# dependencies and Save-Module can otherwise drift between deployments.
-$hostJson = Get-Content -LiteralPath $hostJsonPath -Raw | ConvertFrom-Json
-$hostJson.managedDependency = [pscustomobject]@{ enabled = $false }
-$hostJson | ConvertTo-Json -Depth 10 | Set-Content -LiteralPath $hostJsonPath -Encoding utf8
-Set-Content -LiteralPath (Join-Path $stagingPath 'requirements.psd1') -Value '@{}' -Encoding utf8
-
-$moduleNames = @('Az.Accounts', 'Microsoft.Graph.Authentication', 'Maester', 'Pester', 'DnsClient-PS')
-if ($IncludeExchange) { $moduleNames += @('ExchangeOnlineManagement', 'PackageManagement', 'PowerShellGet') }
-if ($IncludeTeams) { $moduleNames += 'MicrosoftTeams' }
-$modulesPath = Join-Path $stagingPath 'Modules'
-New-Item -ItemType Directory -Path $modulesPath -Force | Out-Null
-& (Join-Path $PSScriptRoot 'Install-LockedModules.ps1') -LockPath (Join-Path $projectRoot 'runtime-packages.lock.json') -DestinationRoot $modulesPath -PackageNames $moduleNames
-if (-not $?) { throw 'Locked module installer did not complete.' }
-
-$zipFileName = "function-app-deploy-$(Get-Date -Format 'yyyyMMddHHmmss').zip"
-$zipPath = Join-Path -Path $env:TEMP -ChildPath $zipFileName
-
-Write-Host "Creating deployment package from staging directory"
-
-if (Test-Path -Path $zipPath) {
-  Remove-Item -Path $zipPath -Force
-}
-
-# Use .NET compression to create the zip reliably
-Add-Type -AssemblyName System.IO.Compression.FileSystem
-[System.IO.Compression.ZipFile]::CreateFromDirectory($stagingPath, $zipPath)
-
-$zipSizeKB = [math]::Round((Get-Item $zipPath).Length / 1024, 1)
-Write-Host "Deployment package created: $zipPath ($zipSizeKB KB)"
-
-Write-Host "Deploying function code to '$FunctionAppName'..."
-$maxRetries = 3
-$deployed = $false
-for ($attempt = 1; $attempt -le $maxRetries; $attempt++) {
-  Write-Host "Zip deploy attempt $attempt of $maxRetries..."
-  $deployOutput = & az functionapp deployment source config-zip `
-    --subscription $SubscriptionId `
-    --resource-group $ResourceGroupName `
-    --name $FunctionAppName `
-    --src $zipPath `
-    --timeout 300 `
-    --output none `
-    --only-show-errors 2>&1
-  foreach ($line in $deployOutput) {
-    $text = if ($line -is [System.Management.Automation.ErrorRecord]) { $line.Exception.Message } else { "$line" }
-    if ($text -match '^WARNING:\s*(.+)') {
-      Write-Host "Deployment status: $($Matches[1])"
-    } elseif ($text) {
-      Write-Host $text
+  $requiredFiles = @('host.json', 'requirements.psd1', 'profile.ps1')
+  foreach ($file in $requiredFiles) {
+    $filePath = Join-Path -Path $srcPath -ChildPath $file
+    if (-not (Test-Path -Path $filePath)) {
+      throw "Required function app file is missing: $filePath"
     }
   }
-  if ($LASTEXITCODE -eq 0) {
-    $deployed = $true
-    break
+
+  $triggerPath = Join-Path -Path $srcPath -ChildPath 'MaesterTimerTrigger'
+  if (-not (Test-Path -Path $triggerPath -PathType Container)) {
+    throw "Timer trigger function directory was not found: $triggerPath"
   }
-  if ($attempt -lt $maxRetries) {
-    Write-Host "Zip deploy attempt $attempt failed (SCM timeout). Retrying in 30 seconds..."
-    Start-Sleep -Seconds 30
+
+  # Create a unique staging copy without modifying the source tree.
+  $stagingPath = Join-Path -Path $temporaryRoot -ChildPath "func-staging-$([guid]::NewGuid().ToString('N'))"
+  Copy-Item -Path $srcPath -Destination $stagingPath -Recurse -Force
+
+  $hostJsonPath = Join-Path -Path $stagingPath -ChildPath 'host.json'
+
+  # Bundle exact, SHA-256 verified modules for every hosting plan. Managed
+  # dependencies and Save-Module can otherwise drift between deployments.
+  $hostJson = Get-Content -LiteralPath $hostJsonPath -Raw | ConvertFrom-Json
+  $hostJson.managedDependency = [pscustomobject]@{ enabled = $false }
+  $hostJson | ConvertTo-Json -Depth 10 | Set-Content -LiteralPath $hostJsonPath -Encoding utf8
+  Set-Content -LiteralPath (Join-Path $stagingPath 'requirements.psd1') -Value '@{}' -Encoding utf8
+
+  $moduleNames = @('Az.Accounts', 'Microsoft.Graph.Authentication', 'Maester', 'Pester', 'DnsClient-PS')
+  if ($IncludeExchange) { $moduleNames += @('ExchangeOnlineManagement', 'PackageManagement', 'PowerShellGet') }
+  if ($IncludeTeams) { $moduleNames += 'MicrosoftTeams' }
+  $modulesPath = Join-Path $stagingPath 'Modules'
+  New-Item -ItemType Directory -Path $modulesPath -Force | Out-Null
+  & (Join-Path $PSScriptRoot 'Install-LockedModules.ps1') -LockPath (Join-Path $projectRoot 'runtime-packages.lock.json') -DestinationRoot $modulesPath -PackageNames $moduleNames
+  if (-not $?) { throw 'Locked module installer did not complete.' }
+
+  $zipFileName = "function-app-deploy-$(Get-Date -Format 'yyyyMMddHHmmss')-$([guid]::NewGuid().ToString('N')).zip"
+  $zipPath = Join-Path -Path $temporaryRoot -ChildPath $zipFileName
+
+  Write-Host "Creating deployment package from staging directory"
+
+  if (Test-Path -LiteralPath $zipPath) {
+    throw "Refusing to overwrite an existing deployment package: $zipPath"
+  }
+
+  # Use .NET compression to create the zip reliably
+  Add-Type -AssemblyName System.IO.Compression.FileSystem
+  [System.IO.Compression.ZipFile]::CreateFromDirectory($stagingPath, $zipPath)
+
+  $zipSizeKB = [math]::Round((Get-Item $zipPath).Length / 1024, 1)
+  Write-Host "Deployment package created: $zipPath ($zipSizeKB KB)"
+
+  Remove-Item -LiteralPath $stagingPath -Recurse -Force
+}
+
+$resourceId = "/subscriptions/$SubscriptionId/resourceGroups/$ResourceGroupName/providers/Microsoft.Web/sites/$FunctionAppName"
+function Get-FunctionPublicationTarget {
+  $null = Get-AzCliSubscriptionContext -SubscriptionId $SubscriptionId -TenantId $TenantId
+  $json = & az rest --method get --url "https://management.azure.com${resourceId}?api-version=2023-12-01" --subscription $SubscriptionId --output json
+  if ($LASTEXITCODE -ne 0 -or [string]::IsNullOrWhiteSpace($json)) { throw 'Cannot verify the Function publication target.' }
+  $site = $json | ConvertFrom-Json -AsHashtable -ErrorAction Stop
+  $principal = [guid]::Empty
+  if ($site.id -ine $resourceId -or $site.type -ine 'Microsoft.Web/sites' -or
+      'functionapp' -notin ($site.kind -split ',') -or
+      -not [guid]::TryParse([string]$site.identity.principalId, [ref]$principal) -or $principal -eq [guid]::Empty) {
+    throw 'The selected resource is not the expected Function app with a managed identity.'
+  }
+  return $principal
+}
+
+$principalId = Get-FunctionPublicationTarget
+$zipHash = (Get-FileHash -LiteralPath $zipPath -Algorithm SHA256).Hash.ToLowerInvariant()
+$publication = New-MaesterConsentPlan -TenantId $TenantId -PrincipalObjectId $principalId `
+  -Capability 'FunctionSourcePublication' -ManifestVersion '1.0' -ManifestSha256 $zipHash `
+  -Desired @('Publish exact ZIP') -Missing @('Publish exact ZIP') `
+  -Details @{ resourceId = $resourceId; packagePath = $zipPath; packageSha256 = $zipHash }
+if (-not $Apply) {
+  Write-Host ($publication | ConvertTo-Json -Depth 20)
+  return $publication
+}
+Assert-MaesterConsentPlanApproval -Plan $publication -ApprovedPlanHash $ApprovedPlanHash
+
+# Publish a private copy of the approved bytes, preserving the operator's package.
+function New-FunctionPrivateSubmissionDirectory {
+  if ($IsLinux -or $IsMacOS) {
+    $directory = [IO.Directory]::CreateTempSubdirectory('maester-function-approved-')
+    if ($directory.Attributes -band [IO.FileAttributes]::ReparsePoint -or
+        [IO.File]::GetUnixFileMode($directory.FullName) -ne [IO.UnixFileMode]'UserRead,UserWrite,UserExecute') {
+      throw 'The ZIP submission directory is not private.'
+    }
+    return $directory.FullName
+  }
+  if (-not $IsWindows) { throw 'Source publication requires a supported PowerShell host.' }
+  # The native allocator gives us an exclusive, empty directory. Apply and
+  # verify the ACL before any package or report bytes are written.
+  $directory = [IO.Directory]::CreateTempSubdirectory('maester-function-approved-')
+  try {
+    $sid = [Security.Principal.WindowsIdentity]::GetCurrent().User
+    $acl = [Security.AccessControl.DirectorySecurity]::new()
+    $acl.SetOwner($sid)
+    $acl.SetAccessRuleProtection($true, $false)
+    $acl.AddAccessRule([Security.AccessControl.FileSystemAccessRule]::new($sid, 'FullControl', 'ContainerInherit,ObjectInherit', 'None', 'Allow'))
+    [IO.FileSystemAclExtensions]::SetAccessControl($directory, $acl)
+    $directory.Refresh()
+    $observed = [IO.FileSystemAclExtensions]::GetAccessControl($directory)
+    $rules = @($observed.GetAccessRules($true, $true, [Security.Principal.SecurityIdentifier]))
+    if (-not $directory.Exists -or $directory.Attributes -band [IO.FileAttributes]::ReparsePoint -or
+        -not $observed.AreAccessRulesProtected -or $observed.GetOwner([Security.Principal.SecurityIdentifier]) -ne $sid -or
+        $rules.Count -ne 1 -or $rules[0].IdentityReference -ne $sid -or $rules[0].AccessControlType -ne 'Allow' -or
+        $rules[0].FileSystemRights -ne 'FullControl') { throw 'The ZIP submission directory is not private.' }
+    $directory.FullName
+  }
+  catch {
+    $directory.Refresh()
+    if ($directory.Exists -and -not ($directory.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
+      $directory.Delete($false)
+    }
+    throw
   }
 }
-if (-not $deployed) {
-  throw "Function app zip deployment failed for '$FunctionAppName' after $maxRetries attempts."
+
+$submissionDirectory = New-FunctionPrivateSubmissionDirectory
+$submissionPath = Join-Path $submissionDirectory 'approved.zip'
+[IO.File]::Copy($zipPath, $submissionPath, $false)
+if ((Get-FileHash -LiteralPath $submissionPath -Algorithm SHA256).Hash -ine $zipHash) {
+  throw "The prepared package changed during staging. Inspect the staged copy at '$submissionPath'."
+}
+$zipPath = $submissionPath
+
+function ConvertTo-PowerShellLiteral {
+  param([Parameter(Mandatory = $true)][string]$Value)
+  "'" + $Value.Replace("'", "''") + "'"
+}
+
+function Invoke-BoundedAzDeployment {
+  param(
+    [Parameter(Mandatory = $true)][string]$AzPath,
+    [Parameter(Mandatory = $true)][string[]]$Arguments,
+    [Parameter(Mandatory = $true)][ValidateRange(1, 3600)][int]$TimeoutSeconds
+  )
+
+  $pwshName = if ($IsWindows) { 'pwsh.exe' } else { 'pwsh' }
+  $pwshPath = Join-Path -Path $PSHOME -ChildPath $pwshName
+  if (-not (Test-Path -LiteralPath $pwshPath -PathType Leaf)) {
+    throw 'The current PowerShell executable could not be found.'
+  }
+  $useMsiPython = $false
+  if ([IO.Path]::GetExtension($AzPath) -in '.cmd', '.bat') {
+    $cliPython = [IO.Path]::GetFullPath((Join-Path (Split-Path $AzPath) '../python.exe'))
+    if (Test-Path -LiteralPath $cliPython -PathType Leaf) {
+      # Match the MSI launcher without passing deployment arguments through cmd.exe.
+      $AzPath = $cliPython
+      $Arguments = @('-IBm', 'azure.cli') + $Arguments
+      $useMsiPython = $true
+    }
+    elseif ($AzPath -match '["%&|<>^!\r\n]' -or @($Arguments | Where-Object { $_ -match '["%&|<>^!()\r\n]' }).Count -gt 0) {
+      # Parentheses remain valid in executable paths such as Program Files (x86).
+      throw 'Azure CLI batch launcher or argument contains unsupported shell-expansion characters.'
+    }
+  }
+
+  $literalArguments = @($Arguments | ForEach-Object { ConvertTo-PowerShellLiteral -Value $_ }) -join ' '
+  $encodedScript = "`$ErrorActionPreference = 'Stop'`n& " + (ConvertTo-PowerShellLiteral -Value $AzPath) + ' ' + $literalArguments + "`n`$exitCode = `$LASTEXITCODE`nif (`$null -eq `$exitCode) { exit 1 }`nexit `$exitCode"
+  $encodedCommand = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($encodedScript))
+
+  $startInfo = [Diagnostics.ProcessStartInfo]::new()
+  $startInfo.FileName = $pwshPath
+  foreach ($argument in @('-NoLogo', '-NoProfile', '-NonInteractive', '-EncodedCommand', $encodedCommand)) {
+    [void]$startInfo.ArgumentList.Add($argument)
+  }
+  if ($useMsiPython) { $startInfo.Environment['AZ_INSTALLER'] = 'MSI' }
+  $startInfo.UseShellExecute = $false
+  $startInfo.CreateNoWindow = $true
+  $startInfo.RedirectStandardOutput = $true
+  $startInfo.RedirectStandardError = $true
+  $startInfo.WorkingDirectory = (Get-Location).Path
+
+  $process = [Diagnostics.Process]::new()
+  $process.StartInfo = $startInfo
+  $started = $false
+  $exited = $false
+  $timedOut = $false
+  $streamsDrained = $false
+  $stdoutTask = $null
+  $stderrTask = $null
+  try {
+    if (-not $process.Start()) { throw 'The Azure CLI deployment process could not be started.' }
+    $started = $true
+    $stdoutTask = $process.StandardOutput.ReadToEndAsync()
+    $stderrTask = $process.StandardError.ReadToEndAsync()
+    $deadline = [Diagnostics.Stopwatch]::GetTimestamp() + [int64]($TimeoutSeconds * [Diagnostics.Stopwatch]::Frequency)
+    while (-not $process.HasExited -and [Diagnostics.Stopwatch]::GetTimestamp() -lt $deadline) {
+      Start-Sleep -Milliseconds 100
+    }
+    if (-not $process.HasExited) {
+      $timedOut = $true
+      try { $process.Kill($true) } catch { }
+      $exited = $process.WaitForExit(5000)
+    }
+    else {
+      $exited = $true
+    }
+    $stdoutComplete = $stdoutTask.Wait(5000)
+    $stderrComplete = $stderrTask.Wait(5000)
+    $streamsDrained = $stdoutComplete -and $stderrComplete
+    $stdout = if ($stdoutComplete) { $stdoutTask.GetAwaiter().GetResult() } else { '' }
+    $stderr = if ($stderrComplete) { $stderrTask.GetAwaiter().GetResult() } else { '' }
+    [pscustomobject]@{
+      ExitCode = if ($exited) { $process.ExitCode } else { $null }
+      TimedOut = $timedOut
+      StreamsTimedOut = -not $streamsDrained
+      Output = @($stdout -split "`r?`n", 0) + @($stderr -split "`r?`n", 0)
+    }
+  }
+  finally {
+    if ($started -and -not $process.HasExited) {
+      try { $process.Kill($true) } catch { }
+      try { [void]$process.WaitForExit(2000) } catch { }
+    }
+    $process.Dispose()
+  }
+}
+
+Write-Host "Deploying function code to '$FunctionAppName'..."
+$azCommand = Get-Command az -CommandType Application -ErrorAction Stop | Select-Object -First 1
+$azPath = [IO.Path]::GetFullPath([string]$azCommand.Source)
+# Packaging can take time. Re-read ARM immediately before the ZIP mutation.
+if ((Get-FunctionPublicationTarget) -ne $principalId) { throw 'Function identity changed after publication approval.' }
+if ((Get-FileHash -LiteralPath $zipPath -Algorithm SHA256).Hash -ine $zipHash) { throw 'Approved package bytes changed before submission.' }
+$deployResult = Invoke-BoundedAzDeployment -AzPath $azPath -Arguments @(
+  'functionapp', 'deployment', 'source', 'config-zip',
+  '--subscription', $SubscriptionId,
+  '--resource-group', $ResourceGroupName,
+  '--name', $FunctionAppName,
+  '--src', $zipPath,
+  '--timeout', '300',
+  '--output', 'none',
+  '--only-show-errors'
+) -TimeoutSeconds $DeploymentTimeoutSeconds
+$deployOutput = $deployResult.Output
+$deployExitCode = $deployResult.ExitCode
+foreach ($line in $deployOutput) {
+  $text = "$line"
+  if ($text -match '^WARNING:\s*(.+)') {
+    Write-Host "Deployment status: $($Matches[1])"
+  } elseif ($text) {
+    Write-Host $text
+  }
+}
+if ($deployResult.TimedOut -or $deployResult.StreamsTimedOut -or $null -eq $deployExitCode) {
+  throw "Function app ZIP deployment did not confirm completion before the local deadline. The remote deployment may still be active. Inspect its existing deployment before submitting another package. Preserved package: $zipPath"
+}
+if ($deployExitCode -ne 0) {
+  # A CLI timeout can leave an active server deployment. Never upload another
+  # package until that operation's actual result has been established.
+  throw "Function app ZIP deployment did not confirm completion for '$FunctionAppName'. Inspect its existing deployment before submitting another package. Preserved package: $zipPath"
 }
 
 Write-Host "Function code deployed successfully to '$FunctionAppName'."
 
-# Clean up temp artifacts
-try {
-  Remove-Item -Path $zipPath -Force -ErrorAction SilentlyContinue
-  if (Test-Path -Path $stagingPath) {
-    Remove-Item -Path $stagingPath -Recurse -Force -ErrorAction SilentlyContinue
-  }
-}
-catch {
-  Write-Verbose "Could not remove temporary deployment artifacts."
-}
+# The prepared package remains available to the operator. Only this invocation's
+# private submission copy is removed after confirmed success.
+Remove-Item -LiteralPath $submissionPath -Force -ErrorAction SilentlyContinue
+Remove-Item -LiteralPath $submissionDirectory -ErrorAction SilentlyContinue
