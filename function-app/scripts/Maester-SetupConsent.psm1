@@ -330,4 +330,11 @@ function Invoke-MaesterSetupAccessPlan {
   [pscustomobject]@{ Plan = $plan; Receipts = $receipts; EasyAuth = $easyAuth; PrincipalDisplayName = $plan.details.inventory.principal.displayName }
 }
 
-Export-ModuleMember -Function Get-MaesterSetupAccessPlan, Invoke-MaesterSetupAccessPlan
+function Merge-MaesterSetupReceiptIds {
+  param([AllowEmptyString()][string]$Previous, [AllowEmptyCollection()][string[]]$Added)
+  $decoder = Import-Module (Join-Path $PSScriptRoot 'vendor/Azd.MaesterHooks/Maester-Helpers.psm1') -PassThru -ErrorAction Stop
+  $before = @(& $decoder { param($Value) ConvertFrom-JsonArrayOrEmpty -Json $Value } $Previous)
+  return @($before + $Added | Where-Object { -not [string]::IsNullOrWhiteSpace($_) } | Sort-Object -Unique)
+}
+
+Export-ModuleMember -Function Get-MaesterSetupAccessPlan, Invoke-MaesterSetupAccessPlan, Merge-MaesterSetupReceiptIds

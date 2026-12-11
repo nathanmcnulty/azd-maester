@@ -332,3 +332,19 @@ Describe 'Consumer setup entrypoint contract' {
     $setup | Should -Not -Match 'Deploy-FunctionCode\.ps1'
   }
 }
+
+Describe 'Retained cleanup receipt preservation' {
+  BeforeAll {
+    $root = Split-Path $PSScriptRoot -Parent
+    Import-Module (Join-Path $root 'scripts/Maester-SetupConsent.psm1') -Force
+    $receiptDecoder = Import-Module (Join-Path $root 'scripts/vendor/Azd.MaesterHooks/Maester-Helpers.psm1') -PassThru
+  }
+  It 'round-trips both historical encodings through the active pre-down decoder' -ForEach @(
+    @{ Previous = '["existing","second"]' }
+    @{ Previous = 'existing;second' }
+  ) {
+    $merged = @(Merge-MaesterSetupReceiptIds -Previous $Previous -Added @('existing', 'new'))
+    $restored = @(& $receiptDecoder { param($Value) ConvertFrom-JsonArrayOrEmpty -Json $Value } ($merged -join ';'))
+    $restored | Should -Be @('existing', 'new', 'second')
+  }
+}

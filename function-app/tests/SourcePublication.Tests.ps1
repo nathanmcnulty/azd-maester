@@ -47,10 +47,12 @@ exit 1
 
   BeforeEach {
     $savedTemp = $env:TEMP
+    $savedTmpdir = $env:TMPDIR
     $savedLog = $env:FUNCTION_TEST_UPLOAD_LOG
     $savedFake = $env:FUNCTION_TEST_FAKE_AZ
     $env:TEMP = Join-Path $TestDrive ([guid]::NewGuid().ToString('N'))
     New-Item -Path $env:TEMP -ItemType Directory | Out-Null
+    $env:TMPDIR = $env:TEMP
     $env:FUNCTION_TEST_UPLOAD_LOG = Join-Path $env:TEMP 'upload.log'
     $env:FUNCTION_TEST_FAKE_AZ = $fakeAz
     $zip = Join-Path $env:TEMP 'prepared.zip'
@@ -68,6 +70,7 @@ exit 1
 
   AfterEach {
     $env:TEMP = $savedTemp
+    $env:TMPDIR = $savedTmpdir
     $env:FUNCTION_TEST_UPLOAD_LOG = $savedLog
     $env:FUNCTION_TEST_FAKE_AZ = $savedFake
   }
@@ -92,8 +95,13 @@ exit 1
     $calls.Count | Should -Be 1
     $calls[0] | Should -Match 'functionapp deployment source config-zip'
     Test-Path -LiteralPath $zip | Should -BeTrue
-    $retained = @(Get-ChildItem -LiteralPath $env:TEMP -Filter 'function-approved-*.zip')
+    $retained = @(Get-ChildItem -LiteralPath $env:TEMP -Directory -Filter 'maester-function-approved-*')
     $retained.Count | Should -Be 1
-    (Get-FileHash -LiteralPath $retained[0].FullName).Hash | Should -Be (Get-FileHash -LiteralPath $zip).Hash
+    if ($IsWindows) {
+      (Get-Acl -LiteralPath $retained[0].FullName).AreAccessRulesProtected | Should -BeTrue
+    } else {
+      [IO.File]::GetUnixFileMode($retained[0].FullName) | Should -Be ([IO.UnixFileMode]'UserRead,UserWrite,UserExecute')
+    }
+    (Get-FileHash -LiteralPath (Join-Path $retained[0].FullName 'approved.zip')).Hash | Should -Be (Get-FileHash -LiteralPath $zip).Hash
   }
 }

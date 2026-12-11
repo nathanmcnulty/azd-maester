@@ -147,7 +147,46 @@ if (-not $Apply) {
 Assert-MaesterConsentPlanApproval -Plan $publication -ApprovedPlanHash $ApprovedPlanHash
 
 # Publish a private copy of the approved bytes, preserving the operator's package.
-$submissionPath = Join-Path $temporaryRoot "function-approved-$([guid]::NewGuid().ToString('N')).zip"
+function New-FunctionPrivateSubmissionDirectory {
+  if ($IsLinux -or $IsMacOS) {
+    $directory = [IO.Directory]::CreateTempSubdirectory('maester-function-approved-')
+    if ($directory.Attributes -band [IO.FileAttributes]::ReparsePoint -or
+        [IO.File]::GetUnixFileMode($directory.FullName) -ne [IO.UnixFileMode]'UserRead,UserWrite,UserExecute') {
+      throw 'The ZIP submission directory is not private.'
+    }
+    return $directory.FullName
+  }
+  if (-not $IsWindows) { throw 'Source publication requires a supported PowerShell host.' }
+  # The native allocator gives us an exclusive, empty directory. Apply and
+  # verify the ACL before any package or report bytes are written.
+  $directory = [IO.Directory]::CreateTempSubdirectory('maester-function-approved-')
+  try {
+    $sid = [Security.Principal.WindowsIdentity]::GetCurrent().User
+    $acl = [Security.AccessControl.DirectorySecurity]::new()
+    $acl.SetOwner($sid)
+    $acl.SetAccessRuleProtection($true, $false)
+    $acl.AddAccessRule([Security.AccessControl.FileSystemAccessRule]::new($sid, 'FullControl', 'ContainerInherit,ObjectInherit', 'None', 'Allow'))
+    [IO.FileSystemAclExtensions]::SetAccessControl($directory, $acl)
+    $directory.Refresh()
+    $observed = [IO.FileSystemAclExtensions]::GetAccessControl($directory)
+    $rules = @($observed.GetAccessRules($true, $true, [Security.Principal.SecurityIdentifier]))
+    if (-not $directory.Exists -or $directory.Attributes -band [IO.FileAttributes]::ReparsePoint -or
+        -not $observed.AreAccessRulesProtected -or $observed.GetOwner([Security.Principal.SecurityIdentifier]) -ne $sid -or
+        $rules.Count -ne 1 -or $rules[0].IdentityReference -ne $sid -or $rules[0].AccessControlType -ne 'Allow' -or
+        $rules[0].FileSystemRights -ne 'FullControl') { throw 'The ZIP submission directory is not private.' }
+    $directory.FullName
+  }
+  catch {
+    $directory.Refresh()
+    if ($directory.Exists -and -not ($directory.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
+      $directory.Delete($false)
+    }
+    throw
+  }
+}
+
+$submissionDirectory = New-FunctionPrivateSubmissionDirectory
+$submissionPath = Join-Path $submissionDirectory 'approved.zip'
 [IO.File]::Copy($zipPath, $submissionPath, $false)
 if ((Get-FileHash -LiteralPath $submissionPath -Algorithm SHA256).Hash -ine $zipHash) {
   throw "The prepared package changed during staging. Inspect the staged copy at '$submissionPath'."
@@ -288,3 +327,4 @@ Write-Host "Function code deployed successfully to '$FunctionAppName'."
 # The prepared package remains available to the operator. Only this invocation's
 # private submission copy is removed after confirmed success.
 Remove-Item -LiteralPath $submissionPath -Force -ErrorAction SilentlyContinue
+Remove-Item -LiteralPath $submissionDirectory -ErrorAction SilentlyContinue
