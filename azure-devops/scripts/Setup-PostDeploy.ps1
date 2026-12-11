@@ -1474,6 +1474,7 @@ $replacementMap = @{
   '__SUBSCRIPTION_ID__' = $SubscriptionId
   '__CLIENT_ID__' = $aadApplication.AppId
   '__MAIL_RECIPIENT__' = $(if ($env:MAIL_RECIPIENT) { $env:MAIL_RECIPIENT } else { '' })
+  '__PERMISSION_PROFILE__' = $PermissionProfile
   '__FAIL_ON_TEST_FAILURES__' = $FailOnTestFailures.ToString().ToLower()
 }
 
@@ -1495,6 +1496,18 @@ $pipelineFiles = @(
     Path = 'scripts/Install-LockedModules.ps1'
     Content = $moduleInstallerContent
   },
+  [pscustomobject]@{
+    Path = 'scripts/Maester.AssessmentEvidence.psm1'
+    Content = Get-Content -LiteralPath (Join-Path $projectRoot 'scripts/Maester.AssessmentEvidence.psm1') -Raw
+  }
+  [pscustomobject]@{
+    Path = 'scripts/Maester.DriftInputs.psm1'
+    Content = Get-Content -LiteralPath (Join-Path $projectRoot 'scripts/Maester.DriftInputs.psm1') -Raw
+  }
+  [pscustomobject]@{
+    Path = 'scripts/Maester.DriftRun.psm1'
+    Content = Get-Content -LiteralPath (Join-Path $projectRoot 'scripts/Maester.DriftRun.psm1') -Raw
+  }
   [pscustomobject]@{
     Path = 'runtime-packages.lock.json'
     Content = $moduleLockContent

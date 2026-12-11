@@ -129,26 +129,30 @@
     {
       "path": "azure-devops/pipelines/template-maester.yml",
       "sourceRepository": "nathanmcnulty/azd-maester-azuredevops",
-      "sourceCommit": "beb69ac1901393d04ca6dcfbfb639865566044f4",
-      "sha256": "10D86F17A625CF0BF3B6D224309FE084B4CB134C21AA91415E2487EFE26B6D5C",
-      "sourceSha256": "10D86F17A625CF0BF3B6D224309FE084B4CB134C21AA91415E2487EFE26B6D5C",
-      "sourceMatch": true
+      "sourceCommit": "ad904219e256e34fc5a809e6f337923f15670da2",
+      "sha256": "BEECAF23E762D4A1D30DB0FDDE57A97A50052EA2C87C5E8CE198D1C262256BD8",
+      "sourceSha256": "914F55968A42EFD88BB244A1D886F3F0AD5B8F6CC25D291AFF25B0C8620E0394",
+      "sourceMatch": false,
+      "previousMaintainedSha256": "10D86F17A625CF0BF3B6D224309FE084B4CB134C21AA91415E2487EFE26B6D5C",
+      "legacyReason": "Uses the reviewed PowerShell baseline and JUnit publication with the retained setup contract. Independent mail and report-settings approval wiring remains pending."
     },
     {
       "path": "azure-devops/runtime-packages.lock.json",
       "sourceRepository": "nathanmcnulty/azd-maester-azuredevops",
-      "sourceCommit": "beb69ac1901393d04ca6dcfbfb639865566044f4",
-      "sha256": "A3DD6DFBEF9E97E8320A9AED93676208BADD47272701CE60E4F371F84ED22EEC",
-      "sourceSha256": "A3DD6DFBEF9E97E8320A9AED93676208BADD47272701CE60E4F371F84ED22EEC",
-      "sourceMatch": true
+      "sourceCommit": "ad904219e256e34fc5a809e6f337923f15670da2",
+      "sha256": "9892CFDD2185F4A1136E3736DFAF6C5DD102A57B51ACC01918046DE6688825C3",
+      "sourceSha256": "9892CFDD2185F4A1136E3736DFAF6C5DD102A57B51ACC01918046DE6688825C3",
+      "sourceMatch": true,
+      "previousMaintainedSha256": "A3DD6DFBEF9E97E8320A9AED93676208BADD47272701CE60E4F371F84ED22EEC"
     },
     {
       "path": "azure-devops/scripts/Install-LockedModules.ps1",
       "sourceRepository": "nathanmcnulty/azd-maester-azuredevops",
-      "sourceCommit": "beb69ac1901393d04ca6dcfbfb639865566044f4",
-      "sha256": "B86491E96B0F2A4BD028A4A5CDACD51797EA9443A037D0BC0755825428219066",
-      "sourceSha256": "B86491E96B0F2A4BD028A4A5CDACD51797EA9443A037D0BC0755825428219066",
-      "sourceMatch": true
+      "sourceCommit": "ad904219e256e34fc5a809e6f337923f15670da2",
+      "sha256": "8DB30E8A60D24C022752D92D2A0F62232C06D84835AA409065D849CB841F95F6",
+      "sourceSha256": "8DB30E8A60D24C022752D92D2A0F62232C06D84835AA409065D849CB841F95F6",
+      "sourceMatch": true,
+      "previousMaintainedSha256": "B86491E96B0F2A4BD028A4A5CDACD51797EA9443A037D0BC0755825428219066"
     },
     {
       "path": "azure-devops/scripts/PipelineValidation.Core.psm1",
@@ -161,9 +165,34 @@
     {
       "path": "azure-devops/scripts/Invoke-MaesterAzureDevOpsRun.ps1",
       "sourceRepository": "nathanmcnulty/azd-maester-azuredevops",
-      "sourceCommit": "beb69ac1901393d04ca6dcfbfb639865566044f4",
-      "sha256": "31F88D0EDFC7D07BE77A081A768B3098D8BE6AFD7ACC82C0E29B9F7DBA4EDBEF",
-      "sourceSha256": "31F88D0EDFC7D07BE77A081A768B3098D8BE6AFD7ACC82C0E29B9F7DBA4EDBEF",
+      "sourceCommit": "ad904219e256e34fc5a809e6f337923f15670da2",
+      "sha256": "3F489BFDE6478122F57BE2FF4E45C64C4EED964B8478FA9D95DF1810E9CC5425",
+      "sourceSha256": "3F489BFDE6478122F57BE2FF4E45C64C4EED964B8478FA9D95DF1810E9CC5425",
+      "sourceMatch": true,
+      "previousMaintainedSha256": "31F88D0EDFC7D07BE77A081A768B3098D8BE6AFD7ACC82C0E29B9F7DBA4EDBEF"
+    },
+    {
+      "path": "azure-devops/scripts/Maester.AssessmentEvidence.psm1",
+      "sourceRepository": "nathanmcnulty/azd-maester-azuredevops",
+      "sourceCommit": "ad904219e256e34fc5a809e6f337923f15670da2",
+      "sha256": "E4396FFB5ABBA5F414D0AD232BFA708C9A6C2C96FBBD8A6BF2EBA97E929ED932",
+      "sourceSha256": "E4396FFB5ABBA5F414D0AD232BFA708C9A6C2C96FBBD8A6BF2EBA97E929ED932",
+      "sourceMatch": true
+    },
+    {
+      "path": "azure-devops/scripts/Maester.DriftInputs.psm1",
+      "sourceRepository": "nathanmcnulty/azd-maester-azuredevops",
+      "sourceCommit": "ad904219e256e34fc5a809e6f337923f15670da2",
+      "sha256": "CFAC74F9A56BE6ED0C16EF381CEB8165A2F66977213C76FE67A6E72AF295BEC2",
+      "sourceSha256": "CFAC74F9A56BE6ED0C16EF381CEB8165A2F66977213C76FE67A6E72AF295BEC2",
+      "sourceMatch": true
+    },
+    {
+      "path": "azure-devops/scripts/Maester.DriftRun.psm1",
+      "sourceRepository": "nathanmcnulty/azd-maester-azuredevops",
+      "sourceCommit": "ad904219e256e34fc5a809e6f337923f15670da2",
+      "sha256": "467B3246B4124CAC3C5D2110B097C53FDCF72DF1C702B62B27301C2ABF946A86",
+      "sourceSha256": "467B3246B4124CAC3C5D2110B097C53FDCF72DF1C702B62B27301C2ABF946A86",
       "sourceMatch": true
     },
     {
@@ -179,10 +208,11 @@
       "path": "azure-devops/scripts/Setup-PostDeploy.ps1",
       "sourceRepository": "nathanmcnulty/azd-maester-azuredevops",
       "sourceCommit": "beb69ac1901393d04ca6dcfbfb639865566044f4",
-      "sha256": "BD89F9EE8C4C97E75E753BB653D90FBA05D8E079EC26463D79C373C425E33D22",
+      "sha256": "3AB05047B8AEDF90662482C8F0A6BDAE069C9CFAD1C035A606A1F926BC47AA33",
       "sourceSha256": "77ED8DA6245849D76FC69007813D836DD6B15D979DD1F8E725EC60BD28E043E1",
       "sourceMatch": false,
-      "legacyReason": "Legacy Azure DevOps authorization flow now rejects ambiguous Graph applications and verifies exact storage/Web App identities before role or Easy Auth changes."
+      "legacyReason": "Legacy Azure DevOps authorization flow now rejects ambiguous Graph applications and verifies exact storage/Web App identities before role or Easy Auth changes. Retained publishing includes the Maester 2.3 runner modules and renders the selected permission profile.",
+      "previousMaintainedSha256": "BD89F9EE8C4C97E75E753BB653D90FBA05D8E079EC26463D79C373C425E33D22"
     },
     {
       "path": "function-app/infra/main.bicep",

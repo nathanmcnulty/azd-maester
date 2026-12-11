@@ -25,6 +25,7 @@ variables:
   SubscriptionId: '__SUBSCRIPTION_ID__'
   ClientId: '__CLIENT_ID__'
   MailRecipient: '__MAIL_RECIPIENT__'
+  PermissionProfile: '__PERMISSION_PROFILE__'
   FailOnTestFailures: '__FAIL_ON_TEST_FAILURES__'
 
 jobs:
@@ -34,6 +35,17 @@ jobs:
   steps:
   - checkout: self
     fetchDepth: 1
+
+  - task: PowerShell@2
+    displayName: Verify PowerShell baseline
+    inputs:
+      pwsh: true
+      targetType: inline
+      script: |
+        Write-Host "Pipeline PowerShell: $($PSVersionTable.PSVersion)"
+        if ($PSVersionTable.PSVersion -lt [version]'7.6') {
+          throw 'PowerShell 7.6 or newer is required. Select an agent with a supported pwsh installation.'
+        }
 
   - task: AzureCLI@2
     displayName: Run Maester
@@ -55,6 +67,7 @@ jobs:
         -SubscriptionId "$(SubscriptionId)"
         -ClientId "$(ClientId)"
         -MailRecipient "$(MailRecipient)"
+        -PermissionProfile "$(PermissionProfile)"
         -FailOnTestFailures $(FailOnTestFailures)
 
   - publish: $(System.DefaultWorkingDirectory)/test-results
@@ -66,6 +79,6 @@ jobs:
     displayName: Publish Pester Test Results
     condition: always()
     inputs:
-      testResultsFormat: NUnit
+      testResultsFormat: JUnit
       testResultsFiles: '**/test-results.xml'
       failTaskOnFailedTests: false

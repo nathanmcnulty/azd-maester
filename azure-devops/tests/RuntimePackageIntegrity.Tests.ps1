@@ -54,4 +54,34 @@ Describe 'Azure DevOps runtime package integrity' {
     $pipeline | Should -Match 'AzureCLI@2'
     $pipeline | Should -Match 'addSpnToEnvironment: true'
   }
+
+  It 'publishes the runner modules byte-for-byte in the pipeline payload' {
+    $setupPath = Join-Path $repoRoot 'scripts/Setup-PostDeploy.ps1'
+    $tokens = $null
+    $parseErrors = $null
+    $ast = [Management.Automation.Language.Parser]::ParseFile($setupPath, [ref]$tokens, [ref]$parseErrors)
+    $parseErrors.Count | Should -Be 0
+    $assignment = $ast.Find({
+      param($node)
+      $node -is [Management.Automation.Language.AssignmentStatementAst] -and
+        $node.Left.Extent.Text -ceq '$pipelineFiles'
+    }, $false)
+    $pipelineRepoPath = 'azure-pipelines.yml'
+    $renderedPipeline = $runnerScriptContent = $moduleInstallerContent = $moduleLockContent = 'fixture'
+    $projectRoot = $repoRoot
+    . ([scriptblock]::Create($assignment.Extent.Text))
+    foreach ($name in @('Maester.AssessmentEvidence.psm1', 'Maester.DriftInputs.psm1', 'Maester.DriftRun.psm1')) {
+      $payload = @($pipelineFiles | Where-Object Path -CEQ "scripts/$name")
+      $payload.Count | Should -Be 1
+      $payload[0].Content | Should -BeExactly (Get-Content -LiteralPath (Join-Path $projectRoot "scripts/$name") -Raw)
+    }
+  }
+
+  It 'uses the Maester 2.3 runner baseline and publishes JUnit results' {
+    $pipeline = Get-Content -LiteralPath (Join-Path $repoRoot 'pipelines/template-maester.yml') -Raw
+    $pipeline | Should -Match 'Verify PowerShell baseline'
+    $pipeline | Should -Match '[ ]testResultsFormat: JUnit'
+    $pipeline | Should -Match 'PermissionProfile: ''__PERMISSION_PROFILE__'''
+    $pipeline | Should -Match '-PermissionProfile "\$\(PermissionProfile\)"'
+  }
 }
