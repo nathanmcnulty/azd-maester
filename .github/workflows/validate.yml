@@ -26,7 +26,7 @@ jobs:
         shell: bash
         run: PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s tests -p test_maester_release_report.py
       - name: Install test dependencies
-        run: Install-Module Pester -RequiredVersion 5.7.1 -Scope CurrentUser -Force
+        run: Install-Module Pester -RequiredVersion 6.2.0 -Scope CurrentUser -Force
       - name: Run repository tests
         run: |
           $result = Invoke-Pester -Path ./tests,./automation-account/tests,./container-app-job/tests,./function-app/tests,./azure-devops/tests -CI -PassThru
