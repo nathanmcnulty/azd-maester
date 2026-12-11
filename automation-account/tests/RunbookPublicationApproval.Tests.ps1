@@ -166,7 +166,8 @@ if ($result) { 'AUTOMATION_TEST_PLAN=' + ($result | ConvertTo-Json -Depth 30 -Co
     foreach ($badGroup in @('rg-other', 'rg-test')) {
       $output = & pwsh -NoLogo -NoProfile -File $harnessPath -LogPath $log -Validate -RequestedGroup $badGroup 2>&1
       $LASTEXITCODE | Should -Be 1
-      $output -join "`n" | Should -Match 'deployment target\s+scope|requires verified published local source'
+      # CI can style each wrapped line of PowerShell's native stderr.
+      ($output -join "`n") -replace '\x1B\[[0-?]*[ -/]*[@-~]' | Should -Match 'deployment target\s+scope|requires verified published local source'
       Test-Path -LiteralPath $log | Should -BeFalse
     }
   }
