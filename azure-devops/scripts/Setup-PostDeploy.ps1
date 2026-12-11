@@ -419,10 +419,17 @@ $approvedHash = if ($ApplyPublication) { $ApprovedPublicationPlanHash } else { $
 Assert-MaesterConsentPlanApproval -Plan $stagePlan -ApprovedPlanHash $approvedHash
 $reviewed = $stagePlan.details.inventory
 if ($ApplyPublication) {
+  $accessToken = Get-AzCliAccessToken -Resource '499b84ac-1321-427f-aa17-267ca6975798' -SubscriptionId $SubscriptionId -TenantId $TenantId
+  if (-not $accessToken) { throw 'An existing Azure CLI session for the selected Azure DevOps tenant is required.' }
+  $tokenIdentity = @{
+    Organization = $AdoOrganization; OrganizationId = $stagePlan.details.organizationId
+    TenantId = $TenantId; OperatorId = $stagePlan.principalObjectId; AccessToken = $accessToken
+  }
+  Assert-MaesterAdoTokenOperator @tokenIdentity
   $publishParameters = @{
     Organization = $AdoOrganization; ProjectId = $stagePlan.details.projectId
     RepositoryId = $stagePlan.details.repositoryId; TenantId = $TenantId; Branch = $DefaultBranch
-    Files = $pipelineFiles; ExpectedBranchObjectId = $reviewed.branchObjectId
+    Files = $pipelineFiles; ExpectedBranchObjectId = $reviewed.branchObjectId; AccessToken = $accessToken
   }
   $pushed = Push-MaesterAdoPublication @publishParameters
   $observed = Get-MaesterAdoPipelineInventory -Identity $adoIdentity -Configuration $pipelineConfiguration -Parameters $adoParameters
@@ -438,7 +445,7 @@ if ($ApplyPublication) {
     $body = @{ name = $AdoPipelineName; configuration = @{
       type = 'yaml'; path = $pipelineRepoPath; repository = @{ id = $repositoryId; type = 'azureReposGit' }
     } }
-    $created = Invoke-MaesterAdoRequest -Method POST -Uri "$projectApi/pipelines?api-version=7.1" -TenantId $TenantId -Body $body
+    $created = Invoke-MaesterAdoRequest -Method POST -Uri "$projectApi/pipelines?api-version=7.1" -TenantId $TenantId -Body $body -AccessToken $accessToken
     $pipeline = Assert-MaesterAdoPipelineBinding @bindingParameters -CreatedPipelineId ([string]$created.id)
   }
   Set-AdoReceipt -Name AZDO_PIPELINE_ID -Value ([string]$pipeline.id)

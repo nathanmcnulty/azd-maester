@@ -78,7 +78,7 @@ $operator = Invoke-GraphRestRequest -Method GET -Uri 'https://graph.microsoft.co
 if ($operator.id -ine $ExecutionPlan.principalObjectId -or $operator.userPrincipalName -ine $ExecutionPlan.details.setupAccount) {
   throw 'The active setup operator differs from the approved execution operator.'
 }
-Import-Module ADOPS -Force
+Import-Module (Join-Path $PSScriptRoot 'Maester-AdoBootstrap.psm1')
 
 if (-not $SubscriptionId) {
   $SubscriptionId = $env:AZURE_SUBSCRIPTION_ID
@@ -96,6 +96,12 @@ $TenantId = $selectedSubscription.tenantId
 
 $devOpsToken = Get-AzCliAccessToken -Resource '499b84ac-1321-427f-aa17-267ca6975798' -SubscriptionId $SubscriptionId -TenantId $TenantId
 if (-not $devOpsToken) { throw 'An existing Azure CLI session for the selected Azure DevOps tenant is required.' }
+$tokenIdentity = @{
+  Organization = $AdoOrganization; OrganizationId = $ExecutionPlan.details.organizationId
+  TenantId = $TenantId; OperatorId = $ExecutionPlan.principalObjectId; AccessToken = $devOpsToken
+}
+Assert-MaesterAdoTokenOperator @tokenIdentity
+Import-Module ADOPS -Force
 Connect-ADOPS -Organization $AdoOrganization -OAuthToken $devOpsToken -SkipVerification | Out-Null
 
 if ($ExpectedPipelineBinding) {
@@ -104,11 +110,6 @@ if ($ExpectedPipelineBinding) {
       $binding.name -cne $PipelineName -or $binding.branch -cne "refs/heads/$Branch" -or
       $ExpectedSourceVersion -cnotmatch '^[a-f0-9]{40}$') { throw 'Invalid approved pipeline validation binding.' }
   $root = "https://dev.azure.com/$([uri]::EscapeDataString($AdoOrganization))/$( [guid]$ExecutionPlan.details.projectId )/_apis"
-  $instanceUri = "https://dev.azure.com/$([uri]::EscapeDataString($AdoOrganization))/_apis/connectionData?api-version=7.1-preview.1"
-  $instance = Invoke-ADOPSRestMethod -Method GET -Uri $instanceUri
-  if (-not $instance.instanceId -or $instance.instanceId -ine $ExecutionPlan.details.organizationId) {
-    throw 'Azure DevOps organization identity changed after approval.'
-  }
   $definition = Invoke-ADOPSRestMethod -Method GET -Uri "$root/build/definitions/$($binding.id)?api-version=7.1"
   if ([string]$definition.id -cne [string]$binding.id -or [string]$definition.revision -cne [string]$binding.revision -or
       $definition.name -cne $PipelineName -or $definition.project.id -ine $binding.projectId -or

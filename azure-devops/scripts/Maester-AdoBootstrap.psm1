@@ -68,10 +68,12 @@ function Invoke-AdoRestMethod {
     [string]$Payload,
 
     [Parameter(Mandatory = $false)]
-    [string]$TenantId
+    [string]$TenantId,
+
+    [string]$AccessToken
   )
 
-  $token = Get-AzureDevOpsAccessToken -TenantId $TenantId
+  $token = if ($AccessToken) { $AccessToken } else { Get-AzureDevOpsAccessToken -TenantId $TenantId }
   $invokeParams = @{
     Method  = $Method
     Uri     = $Uri
@@ -84,7 +86,7 @@ function Invoke-AdoRestMethod {
 
   $responseStatus = 0
   $responseHeaders = $null
-  $response = Invoke-RestMethod @invokeParams -SkipHttpErrorCheck -StatusCodeVariable responseStatus -ResponseHeadersVariable responseHeaders
+  $response = Invoke-RestMethod @invokeParams -MaximumRedirection 0 -SkipHttpErrorCheck -StatusCodeVariable responseStatus -ResponseHeadersVariable responseHeaders
   $content = if ($null -eq $response) {
     ''
   }
@@ -116,8 +118,9 @@ function Assert-MaesterAdoGuid {
   if (-not [guid]::TryParse($Value, [ref]$guid) -or $guid -eq [guid]::Empty) { throw "$Name must be a non-empty GUID." }
 }
 function Invoke-MaesterAdoRequest {
-  param([string]$Uri, [string]$TenantId, [string]$Method = 'GET', $Body, [switch]$AllowMissing)
+  param([string]$Uri, [string]$TenantId, [string]$Method = 'GET', $Body, [switch]$AllowMissing, [string]$AccessToken)
   $parameters = @{ Method = $Method; Uri = $Uri; TenantId = $TenantId }
+  if ($AccessToken) { $parameters.AccessToken = $AccessToken }
   if ($null -ne $Body) { $parameters.Payload = $Body | ConvertTo-Json -Depth 40 -Compress }
   $response = Invoke-AdoRestMethod @parameters
   if ($AllowMissing -and $Method -ceq 'GET' -and $response.StatusCode -eq 404) { return $null }
@@ -402,11 +405,20 @@ function Invoke-MaesterAdoBootstrapPlan {
   $plan = Get-MaesterAdoBootstrapPlan -Parameters $Parameters -SetupClientId $SetupClientId -SetupAccount $SetupAccount
   if ($plan.planHash -cne $ApprovedPlanHash) { throw 'Bootstrap inventory changed. Review and approve a fresh bootstrap plan.' }
   Assert-MaesterConsentPlanApproval -Plan $plan -ApprovedPlanHash $ApprovedPlanHash
+  $accessToken = $null
+  if (@($plan.details.operations | Where-Object { $_.uri.StartsWith('https://dev.azure.com/') }).Count) {
+    $accessToken = Get-AzCliAccessToken -Resource '499b84ac-1321-427f-aa17-267ca6975798' -SubscriptionId $Parameters.SubscriptionId -TenantId $Parameters.TenantId
+    $tokenIdentity = @{
+      Organization = $Parameters.Organization; OrganizationId = $plan.details.inventory.organization.id
+      TenantId = $Parameters.TenantId; OperatorId = $plan.principalObjectId; AccessToken = $accessToken
+    }
+    Assert-MaesterAdoTokenOperator @tokenIdentity
+  }
   $receipts = [Collections.Generic.List[object]]::new()
   foreach ($op in $plan.details.operations) {
     $response = if ($op.uri.StartsWith('https://graph.microsoft.com/')) {
       Invoke-GraphRestRequest -Method $op.method -Uri $op.uri -Body ($op.body | ConvertTo-Json -Depth 40 -Compress) -ContentType 'application/json'
-    } else { Invoke-MaesterAdoRequest -Uri $op.uri -TenantId $Parameters.TenantId -Method $op.method -Body $op.body }
+    } else { Invoke-MaesterAdoRequest -Uri $op.uri -TenantId $Parameters.TenantId -Method $op.method -Body $op.body -AccessToken $accessToken }
     if (-not $response.id) { throw "Bootstrap $($op.kind) returned no exact identifier; stop and inspect before retrying." }
     $receipts.Add([pscustomobject]@{ kind = $op.kind; id = [string]$response.id })
   }
@@ -503,15 +515,45 @@ function Get-MaesterAdoAccessDelta {
   [ordered]@{ inventory = $inventory; operations = $operations; consequence = 'Existing project-wide pipeline access is preserved; newly needed project-wide access requires exact aggregate plan approval.' }
 }
 function Invoke-MaesterAdoAccessDelta {
-  param($Delta, [hashtable]$Parameters)
+  param($Delta, [hashtable]$Parameters, [Parameter(Mandatory)][string]$AccessToken)
   foreach ($op in $Delta.operations) {
-    $null = Invoke-MaesterAdoRequest -Uri $op.uri -TenantId $Parameters.TenantId -Method $op.method -Body $op.body
-    $readback = Invoke-MaesterAdoRequest -Uri $op.uri -TenantId $Parameters.TenantId
+    $null = Invoke-MaesterAdoRequest -Uri $op.uri -TenantId $Parameters.TenantId -Method $op.method -Body $op.body -AccessToken $AccessToken
+    $readback = Invoke-MaesterAdoRequest -Uri $op.uri -TenantId $Parameters.TenantId -AccessToken $AccessToken
     if ($readback.allPipelines.authorized -ne $true) { throw 'Azure DevOps pipeline authorization could not be verified.' }
   }
 }
+function Assert-MaesterAdoTokenOperator {
+  [CmdletBinding()]
+  param(
+    [Parameter(Mandatory)][ValidatePattern('^[A-Za-z0-9][A-Za-z0-9-]*$')][string]$Organization,
+    [Parameter(Mandatory)][guid]$OrganizationId,
+    [Parameter(Mandatory)][guid]$TenantId,
+    [Parameter(Mandatory)][guid]$OperatorId,
+    [Parameter(Mandatory)][string]$AccessToken
+  )
+  if ([guid]::Empty -in @($OrganizationId, $TenantId, $OperatorId)) {
+    throw 'The approved Azure DevOps organization and operator identities are required.'
+  }
+  $http = @{ Method = 'GET'; Headers = @{ Authorization = "Bearer $AccessToken" }; MaximumRedirection = 0 }
+  $connection = Invoke-RestMethod @http -Uri "https://dev.azure.com/$Organization/_apis/connectionData?api-version=7.1-preview.1"
+  if ($connection.instanceId -ine $OrganizationId) { throw 'Azure DevOps organization identity changed after approval.' }
+  foreach ($identity in @($connection.authenticatedUser, $connection.authorizedUser)) {
+    Assert-MaesterAdoGuid ([string]$identity.id) AzureDevOpsIdentity
+  }
+  if ($connection.authenticatedUser.id -ine $connection.authorizedUser.id) {
+    throw 'The Azure DevOps token uses a different authorized identity.'
+  }
+  $origin = "https://vssps.dev.azure.com/$Organization/_apis/graph"
+  $descriptor = Invoke-RestMethod @http -Uri "$origin/descriptors/$($connection.authenticatedUser.id)?api-version=7.1-preview.1"
+  if ([string]$descriptor.value -cnotmatch '^aad[.][A-Za-z0-9_-]+$') { throw 'Azure DevOps did not resolve an Entra user descriptor.' }
+  $user = Invoke-RestMethod @http -Uri "$origin/users/$($descriptor.value)?api-version=7.1-preview.1"
+  if ($user.descriptor -cne $descriptor.value -or $user.origin -ine 'aad' -or $user.domain -ine $TenantId -or $user.originId -ine $OperatorId) {
+    throw 'The Azure DevOps token belongs to a different setup operator or tenant.'
+  }
+}
+
 function Get-MaesterAdoPublicationEdits {
-  param([string]$RepositoryApi, [string]$TenantId, [string]$CommitId, [object[]]$Files)
+  param([string]$RepositoryApi, [string]$TenantId, [string]$CommitId, [object[]]$Files, [string]$AccessToken)
   foreach ($file in $Files) {
     $path = "/$($file.Path)"
     $bytes = [Text.Encoding]::UTF8.GetBytes($file.Content)
@@ -519,9 +561,11 @@ function Get-MaesterAdoPublicationEdits {
     if ($CommitId) {
       $encoded = [uri]::EscapeDataString($path)
       $uri = "$RepositoryApi/items?path=$encoded&versionDescriptor.versionType=commit&versionDescriptor.version=$CommitId&api-version=7.1"
-      $item = Invoke-MaesterAdoRequest -Uri $uri -TenantId $TenantId -AllowMissing
+      $item = Invoke-MaesterAdoRequest -Uri $uri -TenantId $TenantId -AllowMissing -AccessToken $AccessToken
       if ($item) {
-        if ($item.path -cne $path -or $item.gitObjectType -cne 'blob' -or $item.objectId -cnotmatch '^[0-9a-f]{40}$') {
+        $isLink = Get-MaesterAdoProperty $item 'isSymLink' $false
+        if ($item.path -cne $path -or $item.gitObjectType -cne 'blob' -or $item.objectId -cnotmatch '^[0-9a-f]{40}$' -or
+            $isLink -isnot [bool] -or $isLink) {
           throw "Publication path is not an ordinary repository file: $path"
         }
         $header = [Text.Encoding]::ASCII.GetBytes("blob $($bytes.Length)$([char]0)")
@@ -539,7 +583,7 @@ function Get-MaesterAdoPublicationEdits {
 
 function Push-MaesterAdoPublication {
   param([string]$Organization, [guid]$ProjectId, [guid]$RepositoryId, [string]$TenantId,
-    [string]$Branch, [string]$ExpectedBranchObjectId, [object[]]$Files)
+    [string]$Branch, [string]$ExpectedBranchObjectId, [object[]]$Files, [Parameter(Mandatory)][string]$AccessToken)
   Assert-MaesterAdoGuid ([string]$ProjectId) ProjectId
   Assert-MaesterAdoGuid ([string]$RepositoryId) RepositoryId
   if ($Organization -notmatch '^[A-Za-z0-9][A-Za-z0-9-]*$' -or [string]::IsNullOrWhiteSpace($Branch) -or
@@ -547,7 +591,7 @@ function Push-MaesterAdoPublication {
     throw 'Publication requires an exact repository and base ref.'
   }
   $repositoryApi = "https://dev.azure.com/$Organization/$ProjectId/_apis/git/repositories/$RepositoryId"
-  $changes = @(Get-MaesterAdoPublicationEdits -RepositoryApi $repositoryApi -TenantId $TenantId -CommitId $ExpectedBranchObjectId -Files $Files)
+  $changes = @(Get-MaesterAdoPublicationEdits -RepositoryApi $repositoryApi -TenantId $TenantId -CommitId $ExpectedBranchObjectId -Files $Files -AccessToken $AccessToken)
   if (-not $changes.Count) { return [pscustomobject]@{ Pushed = $false; CommitId = $ExpectedBranchObjectId } }
   $old = if ($ExpectedBranchObjectId) { $ExpectedBranchObjectId } else { '0' * 40 }
   $ref = "refs/heads/$Branch"
@@ -555,17 +599,17 @@ function Push-MaesterAdoPublication {
     refUpdates = @(@{ name = $ref; oldObjectId = $old })
     commits = @(@{ comment = 'chore: bootstrap maester pipeline files'; changes = $changes })
   }
-  $response = Invoke-MaesterAdoRequest -Method POST -Uri "$repositoryApi/pushes?api-version=7.1" -TenantId $TenantId -Body $body
+  $response = Invoke-MaesterAdoRequest -Method POST -Uri "$repositoryApi/pushes?api-version=7.1" -TenantId $TenantId -Body $body -AccessToken $AccessToken
   $updates = @($response.refUpdates)
   if ($updates.Count -ne 1 -or $updates[0].repositoryId -ine $RepositoryId -or $updates[0].name -cne $ref -or $updates[0].oldObjectId -cne $old -or
       $updates[0].newObjectId -cnotmatch '^[0-9a-f]{40}$') {
     throw 'Publication response did not verify the exact repository and ref update. Inspect before retrying.'
   }
   $commitId = [string]$updates[0].newObjectId
-  if (@(Get-MaesterAdoPublicationEdits -RepositoryApi $repositoryApi -TenantId $TenantId -CommitId $commitId -Files $Files).Count) {
+  if (@(Get-MaesterAdoPublicationEdits -RepositoryApi $repositoryApi -TenantId $TenantId -CommitId $commitId -Files $Files -AccessToken $AccessToken).Count) {
     throw 'The published commit did not contain all reviewed bytes. Inspect before retrying.'
   }
   [pscustomobject]@{ Pushed = $true; CommitId = $commitId }
 }
 
-Export-ModuleMember -Function Push-MaesterAdoPublication, Invoke-MaesterAdoRequest, Get-MaesterAdoBootstrapPlan, Invoke-MaesterAdoBootstrapPlan, Get-MaesterAdoIdentity, Get-MaesterAdoAccessDelta, Invoke-MaesterAdoAccessDelta, Get-MaesterAdoPipelineInventory, Assert-MaesterAdoPipelineBinding
+Export-ModuleMember -Function Assert-MaesterAdoTokenOperator, Push-MaesterAdoPublication, Invoke-MaesterAdoRequest, Get-MaesterAdoBootstrapPlan, Invoke-MaesterAdoBootstrapPlan, Get-MaesterAdoIdentity, Get-MaesterAdoAccessDelta, Invoke-MaesterAdoAccessDelta, Get-MaesterAdoPipelineInventory, Assert-MaesterAdoPipelineBinding

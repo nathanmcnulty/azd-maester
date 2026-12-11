@@ -4,6 +4,7 @@ BeforeAll {
   Import-Module (Join-Path $root 'scripts/Maester-AdoBootstrap.psm1') -Force
   InModuleScope Maester-AdoBootstrap {
     function script:Invoke-GraphRestRequest { throw 'Unmocked Graph tripwire.' }
+    function script:Get-AzCliAccessToken { throw 'Unmocked CLI token tripwire.' }
     function script:Get-MaesterGraphSetupClientId { param($TenantId) '99999999-9999-4999-8999-999999999999' }
   }
 }
@@ -32,6 +33,8 @@ Describe 'Azure DevOps runtime bootstrap and exact federation boundary' {
       $script:app = [pscustomobject]@{ id = '77777777-7777-4777-8777-777777777777'; appId = '66666666-6666-4666-8666-666666666666'; displayName = 'sc-app-maester-test'; signInAudience = 'AzureADMyOrg'; passwordCredentials = @(); keyCredentials = @() }
       $script:sp = [pscustomobject]@{ id = '88888888-8888-4888-8888-888888888888'; appId = $script:app.appId; displayName = $script:app.displayName; servicePrincipalType = 'Application'; appOwnerOrganizationId = $script:parameters.TenantId; passwordCredentials = @(); keyCredentials = @() }
       $script:fic = [pscustomobject]@{ id = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'; name = 'ado-test'; issuer = $script:endpoint.authorization.parameters.workloadIdentityFederationIssuer; subject = $script:endpoint.authorization.parameters.workloadIdentityFederationSubject; audiences = @('api://AzureADTokenExchange') }
+      Mock Get-AzCliAccessToken { 'verified-operator-token' }
+      Mock Assert-MaesterAdoTokenOperator { }
       Mock Invoke-MaesterAdoRequest {
         param($Uri, $Method, $Body)
         if ($Uri -like '*/_apis/connectionData?*') { return [pscustomobject]@{ instanceId = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa' } }
