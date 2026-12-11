@@ -133,6 +133,16 @@ Describe 'Azure DevOps runtime bootstrap and exact federation boundary' {
       $state.writes.Count | Should -Be 0
     }
   }
+  It 'reuses the recorded exact repository and rejects a same-name replacement before writes' {
+    InModuleScope Maester-AdoBootstrap {
+      $state.repository = $repo; $state.endpoint = $endpoint; $state.application = $app; $state.principal = $sp; $state.federations = @($fic)
+      $parameters.ExpectedRepositoryId = $repo.id
+      (Get-MaesterAdoIdentity @parameters).snapshot.repository.id | Should -BeExactly $repo.id
+      $state.repository.id = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'
+      { Get-MaesterAdoIdentity @parameters } | Should -Throw '*recorded exact repository*'
+      $state.writes.Count | Should -Be 0
+    }
+  }
   It 'rejects wrong endpoint or principal provenance: <mode>' -ForEach @('tenant','subscription','type','scheme','project','client','owner','principalType','appAudience','setupClient','issuer','audience','duplicateTrust') {
     InModuleScope Maester-AdoBootstrap -Parameters @{ mode = $_ } {
       $state.repository = $repo; $state.endpoint = $endpoint; $state.application = $app; $state.principal = $sp; $state.federations = @($fic)

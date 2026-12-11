@@ -341,7 +341,7 @@ Describe 'Exact nested deployment target binding' {
       $setup | Should -Match 'if \(-not \$Apply\) \{ return \$accessPlan \}'
       $setup | Should -Match 'if \(-not \(\$ApplyPublication -or \$ApplyValidation\)\) \{ return \$stagePlan \}'
       $setup.IndexOf('Assert-MaesterConsentPlanApproval', [StringComparison]::Ordinal) |
-        Should -BeLessThan $setup.IndexOf('$pushed = Push-RepositoryFiles', [StringComparison]::Ordinal)
+        Should -BeLessThan $setup.IndexOf('$pushed = Push-MaesterAdoPublication', [StringComparison]::Ordinal)
       return
     }
     $setup | Should -Match "Select-ExactMaesterResource -Payload .* -Name \(\[string\]\`$deploymentValues\['STORAGE_ACCOUNT_NAME'\]\)"

@@ -52,7 +52,7 @@ and existing Extended selections are preserved. Mail.Send and report-settings
 write are separate default-off capabilities.
 
 Publication checks the selected branch, the rendered payload hashes and the
-definition binding. If Git or Azure DevOps rejects a change, inspect the
+definition binding. Publication addresses the project and repository by their verified IDs. If Azure DevOps rejects a change, inspect the
 repository and regenerate the plan before retrying. Execution requires
 separate approval of the exact project, repository, branch, pipeline revision,
 YAML path and source commit. The publishing stage also includes the schedule

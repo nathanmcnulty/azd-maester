@@ -15,6 +15,8 @@ pool:
 variables:
   ServiceConnection: '__SERVICE_CONNECTION__'
   IncludeExchange: '__INCLUDE_EXCHANGE__'
+  IncludeMailSend: '__INCLUDE_MAIL_SEND__'
+  IncludeReportSettingsWrite: '__INCLUDE_REPORT_SETTINGS_WRITE__'
   IncludeTeams: '__INCLUDE_TEAMS__'
   IncludeAzure: '__INCLUDE_AZURE__'
   IncludeWebApp: '__INCLUDE_WEB_APP__'
@@ -67,6 +69,8 @@ jobs:
         -SubscriptionId "$(SubscriptionId)"
         -ClientId "$(ClientId)"
         -MailRecipient "$(MailRecipient)"
+        -IncludeMailSend "$(IncludeMailSend)"
+        -IncludeReportSettingsWrite "$(IncludeReportSettingsWrite)"
         -PermissionProfile "$(PermissionProfile)"
         -FailOnTestFailures $(FailOnTestFailures)
 

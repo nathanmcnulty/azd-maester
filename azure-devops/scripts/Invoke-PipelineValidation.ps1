@@ -47,78 +47,6 @@ if (-not $ExpectedPipelineBinding -or $ExpectedSourceVersion -cnotmatch '^[0-9a-
 }
 
 
-function ConvertTo-PlainTextToken {
-  param(
-    [Parameter(Mandatory = $true)]
-    $TokenValue
-  )
-
-  if ($TokenValue -is [string]) {
-    return $TokenValue
-  }
-
-  if ($TokenValue -is [System.Security.SecureString]) {
-    $ptr = [System.Runtime.InteropServices.Marshal]::SecureStringToBSTR($TokenValue)
-    try {
-      return [System.Runtime.InteropServices.Marshal]::PtrToStringBSTR($ptr)
-    }
-    finally {
-      [System.Runtime.InteropServices.Marshal]::ZeroFreeBSTR($ptr)
-    }
-  }
-
-  return [string]$TokenValue
-}
-
-function Get-AzureDevOpsCliAccessToken {
-  param(
-    [Parameter(Mandatory = $false)]
-    [string]$SubscriptionId,
-
-    [Parameter(Mandatory = $false)]
-    [string]$TenantId
-  )
-
-  return Get-AzCliAccessToken -Resource '499b84ac-1321-427f-aa17-267ca6975798' -SubscriptionId $SubscriptionId -TenantId $TenantId
-}
-
-function Get-AzureDevOpsAccessToken {
-  param(
-    [Parameter(Mandatory = $false)]
-    [string]$SubscriptionId,
-
-    [Parameter(Mandatory = $false)]
-    [string]$TenantId
-  )
-
-  $cliToken = Get-AzureDevOpsCliAccessToken -SubscriptionId $SubscriptionId -TenantId $TenantId
-  if (-not [string]::IsNullOrWhiteSpace($cliToken)) {
-    return $cliToken
-  }
-
-  try {
-    $selectedAzContext = Get-AzContext -ErrorAction Stop
-    if (-not $selectedAzContext -or -not $selectedAzContext.Subscription -or -not $selectedAzContext.Tenant -or
-        $selectedAzContext.Subscription.Id -ne $SubscriptionId -or $selectedAzContext.Tenant.Id -ne $TenantId) {
-      throw 'Azure PowerShell context does not match the validated pipeline target.'
-    }
-    $tokenParams = @{ ResourceUrl = '499b84ac-1321-427f-aa17-267ca6975798' }
-    if (-not [string]::IsNullOrWhiteSpace($TenantId)) {
-      $tokenParams['TenantId'] = $TenantId
-    }
-    $tokenResponse = Get-AzAccessToken @tokenParams
-    $azToken = ConvertTo-PlainTextToken -TokenValue $tokenResponse.Token
-    if (-not [string]::IsNullOrWhiteSpace($azToken)) {
-      return $azToken.Trim()
-    }
-  }
-  catch {
-    Write-Verbose "Azure PowerShell Azure DevOps token acquisition failed: $($_.Exception.Message)"
-  }
-
-  throw 'Could not acquire an Azure DevOps token. Ensure the selected Azure CLI or Azure PowerShell account is authenticated for the target tenant.'
-}
-
 function Get-OptionalPropertyValue {
   param(
     [Parameter(Mandatory = $false)]
@@ -140,8 +68,16 @@ function Get-OptionalPropertyValue {
   return $null
 }
 
-Import-Module (Join-Path $PSScriptRoot 'vendor/Azd.MaesterHooks/Maester-SetupHelpers.psm1') -Force
-Import-Module Az.Accounts -Force
+Import-Module (Join-Path $PSScriptRoot 'vendor/Azd.MaesterHooks/Maester-SetupHelpers.psm1')
+$setupIdentity = @{
+  TenantId = $TenantId; ClientId = $ExecutionPlan.details.setupClientId
+  ExpectedAccount = $ExecutionPlan.details.setupAccount; Scopes = @($ExecutionPlan.details.setupScopes)
+}
+Assert-GraphAccess @setupIdentity
+$operator = Invoke-GraphRestRequest -Method GET -Uri 'https://graph.microsoft.com/v1.0/me?$select=id,userPrincipalName'
+if ($operator.id -ine $ExecutionPlan.principalObjectId -or $operator.userPrincipalName -ine $ExecutionPlan.details.setupAccount) {
+  throw 'The active setup operator differs from the approved execution operator.'
+}
 Import-Module ADOPS -Force
 
 if (-not $SubscriptionId) {
@@ -158,27 +94,8 @@ $selectedSubscription = Get-AzCliSubscriptionContext -SubscriptionId $Subscripti
 $SubscriptionId = $selectedSubscription.id
 $TenantId = $selectedSubscription.tenantId
 
-$devOpsToken = Get-AzureDevOpsCliAccessToken -SubscriptionId $SubscriptionId -TenantId $TenantId
-
-if ($SubscriptionId -and [string]::IsNullOrWhiteSpace($devOpsToken)) {
-  $existingContext = Get-AzContext -ErrorAction SilentlyContinue
-  $requiresLogin = $true
-  if ($existingContext -and $existingContext.Subscription -and $existingContext.Subscription.Id -eq $SubscriptionId) {
-    if (-not $TenantId -or ($existingContext.Tenant -and $existingContext.Tenant.Id -eq $TenantId)) {
-      $requiresLogin = $false
-    }
-  }
-
-  if ($requiresLogin) {
-    $connectParameters = @{ Subscription = $SubscriptionId }
-    if ($TenantId) {
-      $connectParameters['Tenant'] = $TenantId
-    }
-    Connect-AzAccount @connectParameters | Out-Null
-  }
-}
-
-$devOpsToken = Get-AzureDevOpsAccessToken -SubscriptionId $SubscriptionId -TenantId $TenantId
+$devOpsToken = Get-AzCliAccessToken -Resource '499b84ac-1321-427f-aa17-267ca6975798' -SubscriptionId $SubscriptionId -TenantId $TenantId
+if (-not $devOpsToken) { throw 'An existing Azure CLI session for the selected Azure DevOps tenant is required.' }
 Connect-ADOPS -Organization $AdoOrganization -OAuthToken $devOpsToken -SkipVerification | Out-Null
 
 if ($ExpectedPipelineBinding) {
@@ -186,7 +103,7 @@ if ($ExpectedPipelineBinding) {
   if ([string]$binding.id -cnotmatch '^[1-9][0-9]*$' -or [string]$binding.revision -cnotmatch '^[1-9][0-9]*$' -or
       $binding.name -cne $PipelineName -or $binding.branch -cne "refs/heads/$Branch" -or
       $ExpectedSourceVersion -cnotmatch '^[a-f0-9]{40}$') { throw 'Invalid approved pipeline validation binding.' }
-  $root = "https://dev.azure.com/$([uri]::EscapeDataString($AdoOrganization))/$([uri]::EscapeDataString($AdoProject))/_apis"
+  $root = "https://dev.azure.com/$([uri]::EscapeDataString($AdoOrganization))/$( [guid]$ExecutionPlan.details.projectId )/_apis"
   $instanceUri = "https://dev.azure.com/$([uri]::EscapeDataString($AdoOrganization))/_apis/connectionData?api-version=7.1-preview.1"
   $instance = Invoke-ADOPSRestMethod -Method GET -Uri $instanceUri
   if (-not $instance.instanceId -or $instance.instanceId -ine $ExecutionPlan.details.organizationId) {
@@ -237,7 +154,7 @@ $runUrl = $null
 $lastStatusMessage = $null
 $notStartedSince = $null
 
-$runDetailsUri = "https://dev.azure.com/$AdoOrganization/$AdoProject/_apis/pipelines/$pipelineId/runs/$($runId)?api-version=7.1-preview.1"
+$runDetailsUri = "https://dev.azure.com/$AdoOrganization/$($ExecutionPlan.details.projectId)/_apis/pipelines/$pipelineId/runs/$($runId)?api-version=7.1-preview.1"
 while ((Get-Date) -lt $deadline) {
   $runDetails = Invoke-ADOPSRestMethod -Method GET -Uri $runDetailsUri
   $detailsState = [string](Get-OptionalPropertyValue -InputObject $runDetails -PropertyName 'state')

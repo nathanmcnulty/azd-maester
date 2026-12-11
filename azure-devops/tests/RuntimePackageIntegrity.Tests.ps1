@@ -83,6 +83,10 @@ Describe 'Azure DevOps runtime package integrity' {
     $pipeline = Get-Content -LiteralPath (Join-Path $repoRoot 'pipelines/template-maester.yml') -Raw
     $pipeline | Should -Match 'Verify PowerShell baseline'
     $pipeline | Should -Match '[ ]testResultsFormat: JUnit'
+    $pipeline | Should -Match "IncludeMailSend: '__INCLUDE_MAIL_SEND__'"
+    $pipeline | Should -Match "IncludeReportSettingsWrite: '__INCLUDE_REPORT_SETTINGS_WRITE__'"
+    $pipeline | Should -Match '-IncludeMailSend "\$\(IncludeMailSend\)"'
+    $pipeline | Should -Match '-IncludeReportSettingsWrite "\$\(IncludeReportSettingsWrite\)"'
     $pipeline | Should -Match 'PermissionProfile: ''__PERMISSION_PROFILE__'''
     $pipeline | Should -Match '-PermissionProfile "\$\(PermissionProfile\)"'
   }

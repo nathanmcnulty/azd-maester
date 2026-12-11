@@ -116,10 +116,11 @@ function Assert-MaesterAdoGuid {
   if (-not [guid]::TryParse($Value, [ref]$guid) -or $guid -eq [guid]::Empty) { throw "$Name must be a non-empty GUID." }
 }
 function Invoke-MaesterAdoRequest {
-  param([string]$Uri, [string]$TenantId, [string]$Method = 'GET', $Body)
+  param([string]$Uri, [string]$TenantId, [string]$Method = 'GET', $Body, [switch]$AllowMissing)
   $parameters = @{ Method = $Method; Uri = $Uri; TenantId = $TenantId }
   if ($null -ne $Body) { $parameters.Payload = $Body | ConvertTo-Json -Depth 40 -Compress }
   $response = Invoke-AdoRestMethod @parameters
+  if ($AllowMissing -and $Method -ceq 'GET' -and $response.StatusCode -eq 404) { return $null }
   if ($response.StatusCode -lt 200 -or $response.StatusCode -ge 300 -or [string]::IsNullOrWhiteSpace($response.Content)) {
     throw "Azure DevOps $Method failed or returned no inventory: $Uri (HTTP $($response.StatusCode))."
   }
@@ -436,7 +437,7 @@ function Get-MaesterAdoIdentity {
     [Parameter(Mandatory)][string]$Organization, [Parameter(Mandatory)][string]$Project,
     [Parameter(Mandatory)][string]$RepositoryName, [Parameter(Mandatory)][string]$ServiceConnectionName,
     [string]$ExpectedServiceConnectionId, [string]$ExpectedApplicationId, [string]$ExpectedApplicationObjectId,
-    [string]$ExpectedPrincipalObjectId, [string]$SubscriptionName, [string[]]$SetupScopes = @('Application.Read.All','AppRoleAssignment.ReadWrite.All','Directory.Read.All','Application.ReadWrite.All'), [bool]$CreateRepositoryIfMissing = $true)
+    [string]$ExpectedPrincipalObjectId, [string]$ExpectedRepositoryId, [string]$SubscriptionName, [string[]]$SetupScopes = @('Application.Read.All','AppRoleAssignment.ReadWrite.All','Directory.Read.All','Application.ReadWrite.All'), [bool]$CreateRepositoryIfMissing = $true)
   $s = Get-MaesterAdoBootstrapSnapshot @PSBoundParameters
   if (-not $s.repository -or -not $s.endpoint -or -not $s.application -or -not $s.principal -or $s.matchingFederation.Count -ne 1) { throw 'Runtime bootstrap is incomplete. Review a -Bootstrap plan before setup access.' }
   if ($s.endpoint.authorization.parameters.serviceprincipalid -ine $s.application.appId -or
@@ -509,4 +510,62 @@ function Invoke-MaesterAdoAccessDelta {
     if ($readback.allPipelines.authorized -ne $true) { throw 'Azure DevOps pipeline authorization could not be verified.' }
   }
 }
-Export-ModuleMember -Function Invoke-MaesterAdoRequest, Get-MaesterAdoBootstrapPlan, Invoke-MaesterAdoBootstrapPlan, Get-MaesterAdoIdentity, Get-MaesterAdoAccessDelta, Invoke-MaesterAdoAccessDelta, Get-MaesterAdoPipelineInventory, Assert-MaesterAdoPipelineBinding
+function Get-MaesterAdoPublicationEdits {
+  param([string]$RepositoryApi, [string]$TenantId, [string]$CommitId, [object[]]$Files)
+  foreach ($file in $Files) {
+    $path = "/$($file.Path)"
+    $bytes = [Text.Encoding]::UTF8.GetBytes($file.Content)
+    $change = 'add'
+    if ($CommitId) {
+      $encoded = [uri]::EscapeDataString($path)
+      $uri = "$RepositoryApi/items?path=$encoded&versionDescriptor.versionType=commit&versionDescriptor.version=$CommitId&api-version=7.1"
+      $item = Invoke-MaesterAdoRequest -Uri $uri -TenantId $TenantId -AllowMissing
+      if ($item) {
+        if ($item.path -cne $path -or $item.gitObjectType -cne 'blob' -or $item.objectId -cnotmatch '^[0-9a-f]{40}$') {
+          throw "Publication path is not an ordinary repository file: $path"
+        }
+        $header = [Text.Encoding]::ASCII.GetBytes("blob $($bytes.Length)$([char]0)")
+        $blob = [Convert]::ToHexString([Security.Cryptography.SHA1]::HashData([byte[]]($header + $bytes))).ToLowerInvariant()
+        if ($item.objectId -ceq $blob) { continue }
+        $change = 'edit'
+      }
+    }
+    @{
+      changeType = $change; item = @{ path = $path }
+      newContent = @{ contentType = 'base64encoded'; content = [Convert]::ToBase64String($bytes) }
+    }
+  }
+}
+
+function Push-MaesterAdoPublication {
+  param([string]$Organization, [guid]$ProjectId, [guid]$RepositoryId, [string]$TenantId,
+    [string]$Branch, [string]$ExpectedBranchObjectId, [object[]]$Files)
+  Assert-MaesterAdoGuid ([string]$ProjectId) ProjectId
+  Assert-MaesterAdoGuid ([string]$RepositoryId) RepositoryId
+  if ($Organization -notmatch '^[A-Za-z0-9][A-Za-z0-9-]*$' -or [string]::IsNullOrWhiteSpace($Branch) -or
+      ($ExpectedBranchObjectId -and $ExpectedBranchObjectId -cnotmatch '^[0-9a-f]{40}$')) {
+    throw 'Publication requires an exact repository and base ref.'
+  }
+  $repositoryApi = "https://dev.azure.com/$Organization/$ProjectId/_apis/git/repositories/$RepositoryId"
+  $changes = @(Get-MaesterAdoPublicationEdits -RepositoryApi $repositoryApi -TenantId $TenantId -CommitId $ExpectedBranchObjectId -Files $Files)
+  if (-not $changes.Count) { return [pscustomobject]@{ Pushed = $false; CommitId = $ExpectedBranchObjectId } }
+  $old = if ($ExpectedBranchObjectId) { $ExpectedBranchObjectId } else { '0' * 40 }
+  $ref = "refs/heads/$Branch"
+  $body = @{
+    refUpdates = @(@{ name = $ref; oldObjectId = $old })
+    commits = @(@{ comment = 'chore: bootstrap maester pipeline files'; changes = $changes })
+  }
+  $response = Invoke-MaesterAdoRequest -Method POST -Uri "$repositoryApi/pushes?api-version=7.1" -TenantId $TenantId -Body $body
+  $updates = @($response.refUpdates)
+  if ($updates.Count -ne 1 -or $updates[0].repositoryId -ine $RepositoryId -or $updates[0].name -cne $ref -or $updates[0].oldObjectId -cne $old -or
+      $updates[0].newObjectId -cnotmatch '^[0-9a-f]{40}$') {
+    throw 'Publication response did not verify the exact repository and ref update. Inspect before retrying.'
+  }
+  $commitId = [string]$updates[0].newObjectId
+  if (@(Get-MaesterAdoPublicationEdits -RepositoryApi $repositoryApi -TenantId $TenantId -CommitId $commitId -Files $Files).Count) {
+    throw 'The published commit did not contain all reviewed bytes. Inspect before retrying.'
+  }
+  [pscustomobject]@{ Pushed = $true; CommitId = $commitId }
+}
+
+Export-ModuleMember -Function Push-MaesterAdoPublication, Invoke-MaesterAdoRequest, Get-MaesterAdoBootstrapPlan, Invoke-MaesterAdoBootstrapPlan, Get-MaesterAdoIdentity, Get-MaesterAdoAccessDelta, Invoke-MaesterAdoAccessDelta, Get-MaesterAdoPipelineInventory, Assert-MaesterAdoPipelineBinding

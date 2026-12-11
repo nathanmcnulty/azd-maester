@@ -91,152 +91,6 @@ param(
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
-function Push-RepositoryFiles {
-  param(
-    [Parameter(Mandatory = $true)]
-    [string]$RepositoryUrl,
-
-    [Parameter(Mandatory = $true)]
-    [string]$Branch,
-
-    [Parameter(Mandatory = $true)]
-    [string]$BearerToken,
-
-    [Parameter(Mandatory = $true)]
-    [object[]]$Files,
-
-    [string]$ExpectedBranchObjectId
-  )
-
-  $tempPath = Join-Path -Path ([IO.Path]::GetTempPath()) -ChildPath ("maester-ado-{0}" -f ([guid]::NewGuid().ToString('N')))
-  New-Item -Path $tempPath -ItemType Directory -Force | Out-Null
-
-  $previousHeader = $env:MAESTER_ADO_GIT_HEADER
-  $env:MAESTER_ADO_GIT_HEADER = "AUTHORIZATION: bearer $BearerToken"
-  $authentication = '--config-env=http.extraheader=MAESTER_ADO_GIT_HEADER'
-
-  try {
-    & git $authentication clone $RepositoryUrl $tempPath | Out-Null
-    if ($LASTEXITCODE -ne 0) {
-      throw "git clone failed for '$RepositoryUrl'."
-    }
-
-    if ($ExpectedBranchObjectId) {
-      & git -C $tempPath checkout -B $Branch "origin/$Branch" | Out-Null
-    } else {
-      & git -C $tempPath checkout -B $Branch | Out-Null
-    }
-    if ($LASTEXITCODE -ne 0) {
-      throw "git checkout -B $Branch failed."
-    }
-
-    if ($ExpectedBranchObjectId) {
-      $currentHead = & git -C $tempPath rev-parse HEAD
-      if ($LASTEXITCODE -ne 0 -or [string]$currentHead -cne $ExpectedBranchObjectId) { throw 'Repository branch changed after approval; generate a fresh setup plan before publishing files.' }
-    }
-
-    foreach ($file in $Files) {
-      $targetPath = Join-Path -Path $tempPath -ChildPath $file.Path
-      $cursor = $tempPath
-      foreach ($segment in $file.Path.Split('/')) {
-        $cursor = Join-Path $cursor $segment
-        $existingPath = Get-Item -LiteralPath $cursor -Force -ErrorAction SilentlyContinue
-        if ($existingPath -and ($existingPath.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
-          throw "Publication path traverses a link: $($file.Path)"
-        }
-      }
-      $targetDir = Split-Path -Path $targetPath -Parent
-      if (-not (Test-Path -Path $targetDir)) {
-        New-Item -Path $targetDir -ItemType Directory -Force | Out-Null
-      }
-
-      Set-Content -LiteralPath $targetPath -Value $file.Content -Encoding utf8 -NoNewline
-    }
-
-    & git -C $tempPath add --all | Out-Null
-    if ($LASTEXITCODE -ne 0) {
-      throw 'git add failed.'
-    }
-
-    # Git filters and line-ending normalization must not change reviewed bytes.
-    # Compare raw file objects with staged blobs without changing Git settings.
-    foreach ($file in $Files) {
-      $targetPath = Join-Path $tempPath $file.Path
-      $rawBlob = [string](& git -C $tempPath hash-object --no-filters -- $targetPath)
-      if ($LASTEXITCODE -ne 0 -or $rawBlob -cnotmatch '^[a-f0-9]{40}$') { throw 'Could not verify the raw publication blob.' }
-      $stagedBlob = [string](& git -C $tempPath rev-parse ":$($file.Path)")
-      if ($LASTEXITCODE -ne 0 -or $stagedBlob -cne $rawBlob) { throw "Git changed reviewed publication bytes for '$($file.Path)'; review repository filter/line-ending settings before retrying." }
-    }
-
-    $statusOutput = & git -C $tempPath status --porcelain
-    if ($LASTEXITCODE -ne 0) {
-      throw 'git status failed.'
-    }
-
-    if (-not $statusOutput) {
-      return [pscustomobject]@{
-        Pushed     = $false
-        Changed    = $false
-        Branch     = $Branch
-        Repository = $RepositoryUrl
-        CommitId   = [string](& git -C $tempPath rev-parse HEAD)
-      }
-    }
-
-    & git -C $tempPath -c user.name='maester-setup' -c user.email='maester-setup@local' commit -m 'chore: bootstrap maester pipeline files' | Out-Null
-    if ($LASTEXITCODE -ne 0) {
-      throw 'git commit failed.'
-    }
-
-    $ref = "refs/heads/$Branch"
-    $lease = "--force-with-lease=${ref}:$ExpectedBranchObjectId"
-    & git -C $tempPath $authentication push $lease origin "HEAD:$ref" | Out-Null
-    if ($LASTEXITCODE -ne 0) {
-      throw "git push origin $Branch failed."
-    }
-
-    return [pscustomobject]@{
-      Pushed     = $true
-      Changed    = $true
-      Branch     = $Branch
-      Repository = $RepositoryUrl
-      CommitId   = [string](& git -C $tempPath rev-parse HEAD)
-    }
-  }
-  finally {
-    $env:MAESTER_ADO_GIT_HEADER = $previousHeader
-    if (Test-Path -Path $tempPath) {
-      Remove-DirectoryQuiet -Path $tempPath
-    }
-  }
-}
-
-function Remove-DirectoryQuiet {
-  param(
-    [Parameter(Mandatory = $true)]
-    [string]$Path
-  )
-
-  if ([string]::IsNullOrWhiteSpace($Path) -or -not (Test-Path -LiteralPath $Path)) {
-    return
-  }
-
-  try {
-    [System.IO.Directory]::Delete($Path, $true)
-    return
-  }
-  catch {
-    $previousProgressPreference = $ProgressPreference
-    try {
-      $ProgressPreference = 'SilentlyContinue'
-      Remove-Item -LiteralPath $Path -Recurse -Force -ErrorAction SilentlyContinue
-    }
-    finally {
-      $ProgressPreference = $previousProgressPreference
-    }
-  }
-}
-
 $PublishPipeline = $PublishPipeline -or $ApplyPublication
 $ValidatePipeline = $ValidatePipeline -or $ApplyValidation
 $Bootstrap = $Bootstrap -or $ApplyBootstrap
@@ -459,6 +313,8 @@ $replacementMap = @{
   '__DEFAULT_BRANCH__' = $DefaultBranch
   '__SCHEDULE_CRON__' = $ScheduleCron
   '__PERMISSION_PROFILE__' = $PermissionProfile
+  '__INCLUDE_MAIL_SEND__' = ([bool]$IncludeMailSend).ToString().ToLowerInvariant()
+  '__INCLUDE_REPORT_SETTINGS_WRITE__' = ([bool]$IncludeReportSettingsWrite).ToString().ToLowerInvariant()
   '__INCLUDE_EXCHANGE__' = ([bool]$IncludeExchange).ToString().ToLower()
   '__INCLUDE_TEAMS__' = ([bool]$IncludeTeams).ToString().ToLower()
   '__INCLUDE_AZURE__' = ([bool]$IncludeAzure).ToString().ToLower()
@@ -469,7 +325,7 @@ $replacementMap = @{
   '__TENANT_ID__' = $TenantId
   '__SUBSCRIPTION_ID__' = $SubscriptionId
   '__CLIENT_ID__' = $aadApplication.AppId
-  '__MAIL_RECIPIENT__' = ([string]$deploymentValues['MAIL_RECIPIENT'])
+  '__MAIL_RECIPIENT__' = $(if ($IncludeMailSend) { [string]$deploymentValues['MAIL_RECIPIENT'] } else { '' })
   '__FAIL_ON_TEST_FAILURES__' = $FailOnTestFailures.ToString().ToLower()
 }
 
@@ -540,7 +396,7 @@ function Get-PipelineStagePlan {
     organizationId = $identity.snapshot.organization.id; projectId = $identity.snapshot.project.id
     repositoryId = $repositoryId; repositoryUrl = $repositoryUrl; endpointId = $identity.snapshot.endpoint.id
     applicationId = $identity.snapshot.application.appId; runtimePrincipalId = $identity.principalId
-    setupClientId = $setupClientId; setupAccount = $setupAccount
+    setupClientId = $setupClientId; setupAccount = $setupAccount; setupScopes = $setupScopes
     environmentName = $EnvironmentName; subscriptionId = $SubscriptionId
     branch = $DefaultBranch; yamlPath = $pipelineRepoPath; pipelineName = $AdoPipelineName
     inventory = $inventory
@@ -563,13 +419,12 @@ $approvedHash = if ($ApplyPublication) { $ApprovedPublicationPlanHash } else { $
 Assert-MaesterConsentPlanApproval -Plan $stagePlan -ApprovedPlanHash $approvedHash
 $reviewed = $stagePlan.details.inventory
 if ($ApplyPublication) {
-  $token = Get-AzCliAccessToken -Resource '499b84ac-1321-427f-aa17-267ca6975798' -SubscriptionId $SubscriptionId -TenantId $TenantId
-  if (-not $token) { throw 'A selected tenant Azure DevOps token is required for publication.' }
   $publishParameters = @{
-    RepositoryUrl = $repositoryUrl; Branch = $DefaultBranch; BearerToken = $token
+    Organization = $AdoOrganization; ProjectId = $stagePlan.details.projectId
+    RepositoryId = $stagePlan.details.repositoryId; TenantId = $TenantId; Branch = $DefaultBranch
     Files = $pipelineFiles; ExpectedBranchObjectId = $reviewed.branchObjectId
   }
-  $pushed = Push-RepositoryFiles @publishParameters
+  $pushed = Push-MaesterAdoPublication @publishParameters
   $observed = Get-MaesterAdoPipelineInventory -Identity $adoIdentity -Configuration $pipelineConfiguration -Parameters $adoParameters
   if ($pushed.CommitId -cnotmatch '^[0-9a-f]{40}$' -or $observed.branchObjectId -cne $pushed.CommitId) {
     throw 'Publication could not be read back at the exact published commit.'
@@ -579,11 +434,11 @@ if ($ApplyPublication) {
   }
   $pipeline = Assert-MaesterAdoPipelineBinding @bindingParameters -ExpectedPipeline $reviewed.pipeline
   if (-not $pipeline) {
-    $snapshot = $adoIdentity.snapshot
+    $projectApi = "https://dev.azure.com/$AdoOrganization/$($stagePlan.details.projectId)/_apis"
     $body = @{ name = $AdoPipelineName; configuration = @{
       type = 'yaml'; path = $pipelineRepoPath; repository = @{ id = $repositoryId; type = 'azureReposGit' }
     } }
-    $created = Invoke-MaesterAdoRequest -Method POST -Uri "$($snapshot.root)/pipelines?api-version=7.1" -TenantId $TenantId -Body $body
+    $created = Invoke-MaesterAdoRequest -Method POST -Uri "$projectApi/pipelines?api-version=7.1" -TenantId $TenantId -Body $body
     $pipeline = Assert-MaesterAdoPipelineBinding @bindingParameters -CreatedPipelineId ([string]$created.id)
   }
   Set-AdoReceipt -Name AZDO_PIPELINE_ID -Value ([string]$pipeline.id)
