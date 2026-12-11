@@ -492,6 +492,11 @@
       "reason": "Legacy postprovision reads receipts from the explicitly selected azd environment."
     },
     {
+      "path": "container-app-job/scripts/Run-AzdPreUp.ps1",
+      "sha256": "4D6EE9D25DFC1881A5A573CD06F519BF1387CF24CE49B53B96CC503619368B62",
+      "reason": "Stops nested azd up before the resource-group creation helper while retained host qualification is on hold."
+    },
+    {
       "path": "container-app-job/scripts/Run-AzdPreProvision.ps1",
       "sha256": "C8C1995106FCB27BA01B35F55585BC8388ACDB2B86ECEABF707EBE45E48EA12F",
       "reason": "Legacy preprovision checks the selected azd environment before invoking the pinned wizard. Enforces the retained host qualification hold after read-only selection checks."

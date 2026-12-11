@@ -337,9 +337,10 @@ Describe 'Consumer setup entrypoint contract' {
 Describe 'Retained cleanup receipt preservation' {
   BeforeAll {
     $root = Split-Path $PSScriptRoot -Parent
-    Import-Module (Join-Path $root 'scripts/Maester-SetupConsent.psm1') -Force
+    $receiptPlanner = Import-Module (Join-Path $root 'scripts/Maester-SetupConsent.psm1') -Force -PassThru
     $receiptDecoder = Import-Module (Join-Path $root 'scripts/vendor/Azd.MaesterHooks/Maester-Helpers.psm1') -PassThru
   }
+  AfterAll { Remove-Module -ModuleInfo $receiptPlanner, $receiptDecoder -Force }
   It 'round-trips both historical encodings through the active pre-down decoder' -ForEach @(
     @{ Previous = '["existing","second"]' }
     @{ Previous = 'existing;second' }
