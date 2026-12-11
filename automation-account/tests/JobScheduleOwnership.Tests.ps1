@@ -7,8 +7,8 @@ BeforeAll {
   $script:scheduleId = '22222222-2222-2222-2222-222222222222'
   $script:unrelatedId = '33333333-3333-3333-3333-333333333333'
   $script:account = [pscustomobject]@{ id = $script:accountId; identity = @{ principalId = $script:principalId } }
-  $script:owned = [pscustomobject]@{ name = $script:scheduleId; properties = @{ jobScheduleId = $script:scheduleId; schedule = @{ name = 'maester-weekly-sunday' }; runbook = @{ name = 'maester-runbook' } } }
-  $script:unrelated = [pscustomobject]@{ name = $script:unrelatedId; properties = @{ jobScheduleId = $script:unrelatedId; schedule = @{ name = 'other' }; runbook = @{ name = 'other' } } }
+  $script:owned = [pscustomobject]@{ id = "$script:accountId/jobSchedules/$script:scheduleId"; type = 'Microsoft.Automation/automationAccounts/jobSchedules'; name = $script:scheduleId; properties = @{ jobScheduleId = $script:scheduleId; schedule = @{ name = 'maester-weekly-sunday' }; runbook = @{ name = 'maester-runbook' } } }
+  $script:unrelated = [pscustomobject]@{ id = "$script:accountId/jobSchedules/$script:unrelatedId"; type = 'Microsoft.Automation/automationAccounts/jobSchedules'; name = $script:unrelatedId; properties = @{ jobScheduleId = $script:unrelatedId; schedule = @{ name = 'other' }; runbook = @{ name = 'other' } } }
 
   function Invoke-OfflinePreProvision {
     param([hashtable]$Scenario)
@@ -109,7 +109,7 @@ Describe 'Automation jobSchedule ownership rules' {
         -JobScheduleId $script:unrelatedId -Account $script:account -JobSchedules @($script:unrelated) } | Should -Throw '*another association*'
     { Assert-MaesterOwnershipReceiptTarget -ExpectedAccountId $script:accountId -ExpectedPrincipalId $script:principalId `
         -ExpectedJobScheduleId $script:scheduleId -Account $script:account -JobSchedule $script:owned } | Should -Not -Throw
-    $wrongRunbook = [pscustomobject]@{ name = $script:unrelatedId; properties = @{ jobScheduleId = $script:unrelatedId; schedule = @{ name = 'maester-weekly-sunday' }; runbook = @{ name = 'other' } } }
+    $wrongRunbook = [pscustomobject]@{ id = "$script:accountId/jobSchedules/$script:unrelatedId"; type = 'Microsoft.Automation/automationAccounts/jobSchedules'; name = $script:unrelatedId; properties = @{ jobScheduleId = $script:unrelatedId; schedule = @{ name = 'maester-weekly-sunday' }; runbook = @{ name = 'other' } } }
     { Assert-MaesterJobScheduleWriteTarget -ExpectedAccountId $script:accountId -ExpectedPrincipalId $script:principalId `
         -JobScheduleId $script:scheduleId -Account $script:account -JobSchedules @($wrongRunbook) } | Should -Throw '*unexpected runbook*'
   }

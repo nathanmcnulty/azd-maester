@@ -20,8 +20,19 @@ param(
   [string]$SecurityGroupDisplayName,
 
   [Parameter(Mandatory = $false)]
-  [ValidateSet('Minimal', 'Extended')]
-  [string]$PermissionProfile = 'Extended'
+  [ValidateSet('Minimal', 'Full', 'Extended')]
+  [string]$PermissionProfile = 'Full',
+  [switch]$Apply,
+  [string]$ApprovedPlanHash,
+  [switch]$InteractiveConsent,
+  [switch]$AllowInteractiveGraphLogin,
+  [switch]$AllowGraphContextReplacement,
+  [switch]$IncludeMailSend,
+  [switch]$IncludeReportSettingsWrite,
+  [switch]$Publication,
+  [switch]$ApplyPublication,
+  [string]$ApprovedPublicationPlanHash,
+  [switch]$ValidatePublishedRunbook
 )
 
 Set-StrictMode -Version Latest
@@ -109,7 +120,18 @@ if ($SecurityGroupDisplayName) {
   $setupParams['SecurityGroupDisplayName'] = $SecurityGroupDisplayName
 }
 
-& "$PSScriptRoot\Setup-PostDeploy.ps1" @setupParams
+$setupOptions = @('Apply', 'ApprovedPlanHash', 'InteractiveConsent', 'AllowInteractiveGraphLogin',
+  'AllowGraphContextReplacement', 'IncludeMailSend', 'IncludeReportSettingsWrite',
+  'Publication', 'ApplyPublication', 'ApprovedPublicationPlanHash')
+if (-not $ValidatePublishedRunbook) {
+  foreach ($option in $setupOptions) {
+    if ($PSBoundParameters.ContainsKey($option)) { $setupParams[$option] = $PSBoundParameters[$option] }
+  }
+  return & "$PSScriptRoot\Setup-PostDeploy.ps1" @setupParams
+}
+if (@($setupOptions | Where-Object { $PSBoundParameters.ContainsKey($_) }).Count) {
+  throw 'Runbook validation must be requested separately from setup or publication.'
+}
 
 $easyAuthAppObjectId = 'n/a'
 $easyAuthAppClientIdFromEnv = 'n/a'
@@ -175,50 +197,6 @@ if ($envValues.Count -gt 0) {
 
 Write-Host 'Running postprovision runbook validation...'
 $validationStartedAt = [datetimeoffset]::UtcNow
-
-# When Exchange or Teams permissions were just provisioned, poll Graph API
-# to verify the app role assignments are visible before triggering validation.
-# This uses active polling that proceeds as soon as permissions are verified.
-$needsReplicationWait = $false
-if ($exchangeSetupStatusFromEnv -eq 'configured' -or $teamsSetupStatusFromEnv -eq 'configured') {
-  $needsReplicationWait = $true
-}
-if ($needsReplicationWait) {
-  # Retrieve the managed identity principal ID from azd env
-  $miPrincipalId = Get-EnvValue -Lines $envValues -Name 'AUTOMATION_MI_PRINCIPAL_ID'
-  if ($miPrincipalId) {
-    $pollInterval = 15
-    $maxWaitSeconds = 180
-    $elapsed = 0
-    $confirmed = $false
-    Write-Host "Polling Graph API to verify Exchange/Teams permission assignments (up to ${maxWaitSeconds}s)..."
-    while ($elapsed -lt $maxWaitSeconds) {
-      try {
-        $assignments = Invoke-GraphRestRequest -Method GET -Uri "https://graph.microsoft.com/v1.0/servicePrincipals/$miPrincipalId/appRoleAssignments" -TenantId $TenantId
-        $assignedRoles = @($assignments.value | ForEach-Object { $_.appRoleId })
-        # Exchange.ManageAsApp role ID: dc50a0fb-09a3-484d-be87-e023b12c6440
-        $exoReady = ($exchangeSetupStatusFromEnv -ne 'configured') -or ($assignedRoles -contains 'dc50a0fb-09a3-484d-be87-e023b12c6440')
-        # Check for any Teams-related app role assignment
-        $teamsReady = ($teamsSetupStatusFromEnv -ne 'configured') -or ($assignedRoles.Count -gt 0)
-        if ($exoReady -and $teamsReady) {
-          Write-Host "  Permission assignments confirmed in Graph after ${elapsed}s."
-          $confirmed = $true
-          break
-        }
-      } catch {
-        Write-Verbose "  Graph poll attempt failed: $($_.Exception.Message)"
-      }
-      Start-Sleep -Seconds $pollInterval
-      $elapsed += $pollInterval
-      Write-Host "  Waiting for permission replication... (${elapsed}s elapsed)"
-    }
-    if (-not $confirmed) {
-      Write-Warning "Permission verification timed out after ${maxWaitSeconds}s. Proceeding to validation (retry logic in runbook will handle any remaining delay)."
-    }
-  } else {
-    Write-Warning 'Managed identity principal ID not found in environment. Skipping permission verification polling.'
-  }
-}
 
 $automationAccountName = [string]$envValues['automationAccountName']
 if ([string]::IsNullOrWhiteSpace($automationAccountName)) { throw 'Automation account output is missing from the selected azd environment.' }

@@ -271,7 +271,7 @@ Describe 'Exact nested deployment target binding' {
     $beforeWrite = $setup.IndexOf('Assert-MaesterJobScheduleWriteTarget', [StringComparison]::Ordinal)
     $put = $setup.IndexOf('Invoke-RestMethod -Method PUT -Uri "https://management.azure.com$jobScheduleUri"', [StringComparison]::Ordinal)
     $afterWrite = $setup.IndexOf('Assert-MaesterOwnershipReceiptTarget', [StringComparison]::Ordinal)
-    $receipt = $setup.IndexOf("Set-AzdEnvValue -Name 'AUTOMATION_OWNED_ACCOUNT_ID'", [StringComparison]::Ordinal)
+    $receipt = $setup.IndexOf("Set-MaesterAzdEnvValue -EnvironmentName `$EnvironmentName -Name 'AUTOMATION_OWNED_ACCOUNT_ID'", [StringComparison]::Ordinal)
     $beforeWrite | Should -BeGreaterThan -1
     $put | Should -BeGreaterThan $beforeWrite
     $afterWrite | Should -BeGreaterThan $put
@@ -284,6 +284,21 @@ Describe 'Exact nested deployment target binding' {
     $setup = Get-Content -LiteralPath (Join-Path $repoRoot "$variant/scripts/Setup-PostDeploy.ps1") -Raw
     foreach ($name in @('STORAGE_ACCOUNT_NAME', 'WEB_APP_NAME', 'WEB_APP_ENABLED')) {
       $bicep | Should -Match "output $name string"
+    }
+    if ($variant -eq 'automation-account') {
+      $bicep | Should -Match 'output automationPrincipalId string'
+      $resolver = Get-Content -LiteralPath (Join-Path $repoRoot 'automation-account/scripts/Resolve-DeploymentTargets.ps1') -Raw
+      foreach ($output in @('STORAGE_ACCOUNT_NAME', 'WEB_APP_ENABLED', 'WEB_APP_NAME')) {
+        $resolver | Should -Match "\['$output'\]"
+      }
+      $setup | Should -Match 'Assert-MaesterAzdTarget -EnvironmentName \$EnvironmentName'
+      $setup | Should -Match "-NameOutput 'automationAccountName' -PrincipalOutput 'automationPrincipalId'"
+      $setup | Should -Match 'Assert-RetainedAutomationSelection'
+      $setup.IndexOf('$accessResult = Invoke-MaesterSetupAccessPlan', [StringComparison]::Ordinal) |
+        Should -BeLessThan $setup.IndexOf("Set-MaesterAzdEnvValue -EnvironmentName `$EnvironmentName -Name 'EASY_AUTH_ENTRA_APP_OBJECT_ID'", [StringComparison]::Ordinal)
+      $setup.IndexOf('Assert-MaesterConsentPlanApproval -Plan $currentPublication.Plan', [StringComparison]::Ordinal) |
+        Should -BeLessThan $setup.IndexOf('Invoke-RestMethod -Method PUT -Uri "https://management.azure.com$draftUri"', [StringComparison]::Ordinal)
+      return
     }
     if ($variant -eq 'function-app') {
       $bicep | Should -Match 'output FUNCTION_APP_NAME string'

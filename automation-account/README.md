@@ -54,7 +54,7 @@ You can optionally enable additional data collection/connectivity for Maester by
 What this does:
 
 - runs preprovision checks/auth + interactive wizard
-- provisions infra and runs postprovision setup + validation hooks
+- provisions infrastructure and runs the postprovision access planner
 
 ## Modes
 
@@ -91,6 +91,9 @@ The generated setup summary in `outputs/<env>-setup-summary.md` includes tracked
 - azd hooks: `scripts/Run-AzdPreUp.ps1`, `scripts/Run-AzdPreProvision.ps1`, `scripts/Run-AzdPostProvision.ps1`, `scripts/Run-AzdPreDown.ps1`
 - Direct preprovision, setup, and postprovision runs require selecting the target with `azd env select <env>` and passing `-EnvironmentName <env>`; the hook verifies that selection and its Azure scope before changes.
 - Internal setup/validation: `scripts/Setup-PostDeploy.ps1`, `scripts/Invoke-RunbookValidation.ps1`, `scripts/Maester-DeploymentEvidence.psm1`
+  - Review the setup access plan, then apply its exact hash with `-Apply -ApprovedPlanHash`.
+  - Request the independent runbook publication plan with `-Publication`, then use `-ApplyPublication -ApprovedPublicationPlanHash` for the reviewed payload and weekly association. Resolve any existing draft first and coordinate exclusive use of the runbook during publication.
+  - Run workload validation separately with `-ValidatePublishedRunbook` on the postprovision wrapper after confirming the published contents. This starts an Automation job and should run only in an approved environment.
 - Validation prints actionable `Output`, `Warning`, and `Error` records, summarizes omitted progress/debug noise, and labels completed jobs with error records as lifecycle success that still requires Maester report review.
 - The deployment validation report records runbook completion and report generation as a lifecycle check. Maester test outcomes remain in the generated report and are not converted into an all-tests-passed deployment claim.
 - Automation runbook payload script (published into Automation): `scripts/Invoke-MaesterAutomationRunbook.ps1`

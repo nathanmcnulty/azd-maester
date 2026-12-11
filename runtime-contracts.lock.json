@@ -42,11 +42,12 @@
     {
       "path": "automation-account/scripts/Setup-PostDeploy.ps1",
       "sourceRepository": "nathanmcnulty/azd-maester-azureautomation",
-      "sourceCommit": "201caff54f515d30e5d6d87aa882d722112cd58f",
-      "sha256": "266B48FDA32F7A30C148EE01B38C8655C1D3594D94048D589A05AB9CA2113DD3",
-      "sourceSha256": "D7A47AA9FFAA7EF8F7A8566DD2C4D9F502C4B1A62D69570827EB09773F724DEE",
+      "sourceCommit": "0385b7973435a75922f9ad93b7ac8e053092d2a2",
+      "sha256": "A9B1D3A2ADCD7704302A7906570123D01763A08182CD5ACD9BA0BD6B4BD6A1B0",
+      "sourceSha256": "7FF0713904C4BFA5108D3314FAA63B289ED000764C5BEF4F5A3109569391B716",
       "sourceMatch": false,
-      "legacyReason": "Legacy setup combines exact target and selected-environment binding with the reviewed owned-schedule receipt flow. Maintained copy requires PowerShell 7.6."
+      "legacyReason": "Retains catalog deployment and owned schedule bindings, verifies selected consent actors, and reviews runbook publication separately against exact bytes and live state.",
+      "previousMaintainedSha256": "266B48FDA32F7A30C148EE01B38C8655C1D3594D94048D589A05AB9CA2113DD3"
     },
     {
       "path": "container-app-job/Dockerfile",
@@ -364,11 +365,11 @@
     {
       "path": "automation-account/scripts/JobScheduleOwnership.ps1",
       "sourceRepository": "nathanmcnulty/azd-maester-azureautomation",
-      "sourceCommit": "201caff54f515d30e5d6d87aa882d722112cd58f",
-      "sha256": "CA9931F1493152DB7C43D41404DFAB6126BC0B06EBA0C92BC7EA924E2C194709",
-      "sourceSha256": "3FF129519763EEC53AC8496E1ECF4B42085F91CC7327D23655C5B9A063957F18",
-      "sourceMatch": false,
-      "legacyReason": "Maintained copy requires PowerShell 7.6."
+      "sourceCommit": "0385b7973435a75922f9ad93b7ac8e053092d2a2",
+      "sha256": "E38A172AF7C9934B74AB4E546D6C2818FEB94BBA015788554BF2AE469CF2A007",
+      "sourceSha256": "E38A172AF7C9934B74AB4E546D6C2818FEB94BBA015788554BF2AE469CF2A007",
+      "sourceMatch": true,
+      "previousMaintainedSha256": "CA9931F1493152DB7C43D41404DFAB6126BC0B06EBA0C92BC7EA924E2C194709"
     },
     {
       "path": "function-app/src/Maester.AssessmentEvidence.psm1",
@@ -402,6 +403,39 @@
       "sha256": "651782A058C65BF52656707C132D8D3C37AD2FDECE86B54198B0FC2D41A738C2",
       "sourceSha256": "651782A058C65BF52656707C132D8D3C37AD2FDECE86B54198B0FC2D41A738C2",
       "sourceMatch": true
+    },
+    {
+      "path": "automation-account/scripts/Resolve-DeploymentTargets.ps1",
+      "sourceRepository": "nathanmcnulty/azd-maester-azureautomation",
+      "sourceCommit": "0385b7973435a75922f9ad93b7ac8e053092d2a2",
+      "sha256": "78BFA8BAEA1DAF132D80F2A0FE2CB7D6D8419B199F4A2E28A495AAC3F42ED917",
+      "sourceSha256": "78BFA8BAEA1DAF132D80F2A0FE2CB7D6D8419B199F4A2E28A495AAC3F42ED917",
+      "sourceMatch": true
+    },
+    {
+      "path": "automation-account/scripts/Maester-SetupConsent.psm1",
+      "sourceRepository": "nathanmcnulty/azd-maester-azureautomation",
+      "sourceCommit": "0385b7973435a75922f9ad93b7ac8e053092d2a2",
+      "sha256": "ADA99F285F31DF16745746990ECAA318CAA90B9D96813EDD93F0D68C85EF38C4",
+      "sourceSha256": "BC6D8AA8C0ABE2D3392A0B6F114564CA1F964156462B2F445914145D22343358",
+      "sourceMatch": false,
+      "legacyReason": "Uses the same verified actor and historical receipt decoding as the reviewed retained Function setup."
+    },
+    {
+      "path": "automation-account/scripts/PreservationMetadata.ps1",
+      "sourceRepository": "nathanmcnulty/azd-maester-azureautomation",
+      "sourceCommit": "0385b7973435a75922f9ad93b7ac8e053092d2a2",
+      "sha256": "F123846D9B5E5B51B2CCE961304619E13F760C8EB992DCCC71E099E19EF6DEAB",
+      "sourceSha256": "F123846D9B5E5B51B2CCE961304619E13F760C8EB992DCCC71E099E19EF6DEAB",
+      "sourceMatch": true
+    },
+    {
+      "path": "automation-account/scripts/Resolve-AutomationStorageTarget.ps1",
+      "sourceRepository": "nathanmcnulty/azd-maester-azureautomation",
+      "sourceCommit": "0385b7973435a75922f9ad93b7ac8e053092d2a2",
+      "sha256": "7811C1CBE2EDB69469970EB243FD704FD1A2B545EF624DA7719A149236483505",
+      "sourceSha256": "7811C1CBE2EDB69469970EB243FD704FD1A2B545EF624DA7719A149236483505",
+      "sourceMatch": true
     }
   ],
   "localFiles": [
@@ -427,8 +461,8 @@
     },
     {
       "path": "automation-account/scripts/Run-AzdPostProvision.ps1",
-      "sha256": "E176741C470A882DCEB4EABAD4FA3700FB2BF502A7FB42797686ABC7D2A75B73",
-      "reason": "Legacy postprovision reads receipts from the explicitly selected azd environment. Requires PowerShell 7.6."
+      "sha256": "6EF0B5326B6A364ED93B908F90EB82530412D9D968E0F6336A2BB74209193B6F",
+      "reason": "Legacy postprovision reads receipts from the explicitly selected azd environment. Requires PowerShell 7.6. Splits access and publication from explicitly requested workload validation."
     },
     {
       "path": "container-app-job/scripts/Run-AzdPostProvision.ps1",

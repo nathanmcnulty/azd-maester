@@ -20,8 +20,8 @@ param(
   [string]$SecurityGroupDisplayName,
 
   [Parameter(Mandatory = $false)]
-  [ValidateSet('Minimal', 'Extended')]
-  [string]$PermissionProfile = 'Extended',
+  [ValidateSet('Minimal', 'Full', 'Extended')]
+  [string]$PermissionProfile = 'Full',
 
   [Parameter(Mandatory = $false)]
   [switch]$IncludeExchange,
@@ -33,7 +33,18 @@ param(
   [switch]$IncludeAzure,
 
   [Parameter(Mandatory = $false)]
-  [string[]]$AzureScopes
+  [string[]]$AzureScopes,
+
+  [switch]$IncludeMailSend,
+  [switch]$IncludeReportSettingsWrite,
+  [switch]$Apply,
+  [string]$ApprovedPlanHash,
+  [switch]$InteractiveConsent,
+  [switch]$AllowInteractiveGraphLogin,
+  [switch]$AllowGraphContextReplacement,
+  [switch]$Publication,
+  [switch]$ApplyPublication,
+  [string]$ApprovedPublicationPlanHash
 )
 
 Set-StrictMode -Version Latest
@@ -43,20 +54,7 @@ $projectRoot = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
 Set-Location $projectRoot
 
 Import-Module (Join-Path $PSScriptRoot 'vendor\Azd.MaesterHooks\Maester-SetupHelpers.psm1') -Force
-Import-Module (Join-Path $PSScriptRoot 'Resolve-DeploymentTarget.psm1') -Force
-. (Join-Path $PSScriptRoot 'JobScheduleOwnership.ps1')
 Import-Module (Join-Path $PSScriptRoot 'vendor\Azd.MaesterHooks\Maester-Helpers.psm1') -Force
-
-function Set-AzdEnvValue {
-  param([Parameter(Mandatory)][string]$Name, [Parameter(Mandatory)][AllowEmptyString()][string]$Value)
-  Set-MaesterAzdValue -EnvironmentName $EnvironmentName -ProjectRoot $projectRoot -Name $Name -Value $Value
-}
-
-function Set-AzdEnvJsonArray {
-  param([Parameter(Mandatory)][string]$Name, [AllowEmptyCollection()][string[]]$Values = @())
-  $serialized = (@($Values) | Where-Object { -not [string]::IsNullOrWhiteSpace($_) } | Sort-Object -Unique) -join ';'
-  Set-AzdEnvValue -Name $Name -Value $serialized
-}
 
 
 # ──────────────────────────────────────────────
@@ -74,17 +72,22 @@ if (-not $TenantId -and $env:AZURE_TENANT_ID) {
   $TenantId = $env:AZURE_TENANT_ID
 }
 
+if ([string]::IsNullOrWhiteSpace($TenantId)) {
+  throw 'TenantId is required. Pass -TenantId or set AZURE_TENANT_ID to the expected tenant.'
+}
+
 $azAccount = Get-AzCliSubscriptionContext -SubscriptionId $SubscriptionId -TenantId $TenantId
-if (-not $TenantId) { $TenantId = $azAccount.tenantId }
-$armToken = az account get-access-token --subscription $SubscriptionId --resource https://management.azure.com/ --query accessToken -o tsv
+$TenantId = $azAccount.tenantId
+$armToken = Get-AzCliAccessToken -SubscriptionId $SubscriptionId -TenantId $TenantId -Resource 'https://management.azure.com/'
+if ([string]::IsNullOrWhiteSpace($armToken)) { throw 'ARM token acquisition failed for the validated target.' }
 $armHeaders = @{ Authorization = "Bearer $armToken" }
 if (-not $EnvironmentName) {
   $EnvironmentName = if ($env:AZURE_ENV_NAME) { $env:AZURE_ENV_NAME } else { 'dev' }
 }
 if (-not $PSBoundParameters.ContainsKey('PermissionProfile') -and $env:PERMISSION_PROFILE) {
   $envPermissionProfile = $env:PERMISSION_PROFILE.Trim()
-  if ($envPermissionProfile -notin @('Minimal', 'Extended')) {
-    throw "PERMISSION_PROFILE must be 'Minimal' or 'Extended'. Current value: '$envPermissionProfile'."
+  if ($envPermissionProfile -notin @('Minimal', 'Full', 'Extended')) {
+    throw "PERMISSION_PROFILE must be 'Minimal', 'Full', or legacy 'Extended'. Current value: '$envPermissionProfile'."
   }
   $PermissionProfile = $envPermissionProfile
 }
@@ -146,567 +149,335 @@ if (-not $PSBoundParameters.ContainsKey('SecurityGroupObjectId') -and -not $PSBo
 }
 
 $resolvedResourceGroupName = if ($ResourceGroupName) { $ResourceGroupName } elseif ($env:AZURE_RESOURCE_GROUP) { $env:AZURE_RESOURCE_GROUP } else { "rg-$EnvironmentName" }
+
+. (Join-Path $PSScriptRoot 'Resolve-DeploymentTargets.ps1')
+Import-Module (Join-Path $PSScriptRoot 'Resolve-DeploymentTarget.psm1') -Force
 $deploymentValues = Assert-MaesterAzdTarget -EnvironmentName $EnvironmentName -SubscriptionId $SubscriptionId `
   -ResourceGroupName $resolvedResourceGroupName -ProjectRoot $projectRoot
-
-# ──────────────────────────────────────────────
-# Discover storage account
-# ──────────────────────────────────────────────
-
-$storageQuery = "/subscriptions/$SubscriptionId/resourceGroups/$resolvedResourceGroupName/providers/Microsoft.Storage/storageAccounts?api-version=2023-05-01"
-$storagePayload = Invoke-RestMethod -Method GET -Uri "https://management.azure.com$storageQuery" -Headers $armHeaders
-if (-not $storagePayload.value -or $storagePayload.value.Count -eq 0) {
-  throw "No Storage Account resources were found in resource group '$resolvedResourceGroupName'."
+if ([string]$deploymentValues['AZURE_TENANT_ID'] -ine $TenantId) {
+  throw 'The selected azd environment does not match the verified tenant.'
 }
+$setupClientId = [string]$deploymentValues['MAESTER_SETUP_CLIENT_ID']
+$setupAccount = [string]$deploymentValues['MAESTER_SETUP_ACCOUNT']
 
-$storageAccount = Select-ExactMaesterResource -Payload $storagePayload -Name ([string]$deploymentValues['STORAGE_ACCOUNT_NAME']) `
-  -ProviderType 'Microsoft.Storage/storageAccounts' -SubscriptionId $SubscriptionId `
-  -ResourceGroupName $resolvedResourceGroupName -EnvironmentName $EnvironmentName -SolutionName 'automation-account'
-
-if ([string]$deploymentValues['WEB_APP_ENABLED'] -notin @('true', 'false')) { throw 'WEB_APP_ENABLED must be supplied by the deployment output.' }
-$webApp = $null
-if ([string]$deploymentValues['WEB_APP_ENABLED'] -eq 'true') {
-  $webAppsQuery = "/subscriptions/$SubscriptionId/resourceGroups/$resolvedResourceGroupName/providers/Microsoft.Web/sites?api-version=2023-12-01"
-  $webAppsPayload = Invoke-RestMethod -Method GET -Uri "https://management.azure.com$webAppsQuery" -Headers $armHeaders
-  $webApp = Select-ExactMaesterResource -Payload $webAppsPayload -Name ([string]$deploymentValues['WEB_APP_NAME']) `
-    -ProviderType 'Microsoft.Web/sites' -SubscriptionId $SubscriptionId `
-    -ResourceGroupName $resolvedResourceGroupName -EnvironmentName $EnvironmentName `
-    -SolutionName 'automation-account' -Kind WebApp
-}
-
-# ──────────────────────────────────────────────
-# Discover Automation Account and get managed identity principal
-# ──────────────────────────────────────────────
-
-$automationQuery = "/subscriptions/$SubscriptionId/resourceGroups/$resolvedResourceGroupName/providers/Microsoft.Automation/automationAccounts?api-version=2023-11-01"
-$automationPayload = Invoke-RestMethod -Method GET -Uri "https://management.azure.com$automationQuery" -Headers $armHeaders
-if (-not $automationPayload.value -or $automationPayload.value.Count -eq 0) {
-  throw "No Automation Account resources were found in resource group '$resolvedResourceGroupName'."
-}
-
-$preferredAutomationAccountName = [string]$deploymentValues['automationAccountName']
-$automationAccount = Select-ExactMaesterResource -Payload $automationPayload -Name $preferredAutomationAccountName `
-  -ProviderType 'Microsoft.Automation/automationAccounts' -SubscriptionId $SubscriptionId `
-  -ResourceGroupName $resolvedResourceGroupName -EnvironmentName $EnvironmentName -SolutionName 'automation-account'
-
-$automationAccountName = $automationAccount.name
-$principalId = & (Join-Path $PSScriptRoot 'vendor\Azd.MaesterHooks\Get-ManagedIdentityPrincipal.ps1') `
-  -SubscriptionId $SubscriptionId `
-  -ResourceGroupName $resolvedResourceGroupName `
-  -ProviderNamespace 'Microsoft.Automation' `
-  -ResourceType 'automationAccounts' `
-  -ResourceName $automationAccountName `
-  -ApiVersion '2023-11-01'
-if ([string]::IsNullOrWhiteSpace([string]$deploymentValues['automationPrincipalId']) -or
-    $principalId -ine [string]$deploymentValues['automationPrincipalId']) {
-  throw 'Automation managed identity differs from the deployment output.'
-}
-
-# ──────────────────────────────────────────────
-# Storage Blob Data Reader for signed-in user
-# ──────────────────────────────────────────────
-
-$storageBlobDataReaderRoleId = "/subscriptions/$SubscriptionId/providers/Microsoft.Authorization/roleDefinitions/2a2b9908-6ea1-4ae2-8e65-a410df84e7d1"
-
-$signedInUser = $null
-try {
-  $signedInUser = Invoke-GraphRestRequest -Method GET -Uri 'https://graph.microsoft.com/v1.0/me?$select=id,userPrincipalName,displayName' -TenantId $TenantId
-}
-catch {
-  Write-Warning ("Could not resolve signed-in user from Azure CLI for Storage Blob Data Reader assignment. Error: {0}" -f $_.Exception.Message)
-}
-
-if ($signedInUser -and $signedInUser.id) {
-  $existingReaderAssignmentsPath = "$($storageAccount.id)/providers/Microsoft.Authorization/roleAssignments?`$filter=atScope()&api-version=2022-04-01"
-  $existingReaderAssignments = (Invoke-RestMethod -Method GET -Uri "https://management.azure.com$existingReaderAssignmentsPath" -Headers $armHeaders).value
-  $existingReaderAssignment = @($existingReaderAssignments | Where-Object {
-      $_.properties.principalId -eq $signedInUser.id -and $_.properties.roleDefinitionId -eq $storageBlobDataReaderRoleId
-    }) | Select-Object -First 1
-
-  $userLabel = if ($signedInUser.userPrincipalName) { $signedInUser.userPrincipalName } else { $signedInUser.id }
-  if (-not $existingReaderAssignment) {
-    $readerAssignmentName = [guid]::NewGuid().ToString()
-    $readerAssignmentPath = "$($storageAccount.id)/providers/Microsoft.Authorization/roleAssignments/${readerAssignmentName}?api-version=2022-04-01"
-    $readerAssignmentBody = @{
-      properties = @{
-        roleDefinitionId = $storageBlobDataReaderRoleId
-        principalId = $signedInUser.id
-        principalType = 'User'
-      }
-    } | ConvertTo-Json -Depth 10 -Compress
-
-    Invoke-RestMethod -Method PUT -Uri "https://management.azure.com$readerAssignmentPath" -Headers $armHeaders -Body $readerAssignmentBody -ContentType 'application/json' | Out-Null
-    Write-Host "Granted Storage Blob Data Reader on '$($storageAccount.name)' to signed-in user '$userLabel'."
-  }
-  else {
-    Write-Host "Storage Blob Data Reader on '$($storageAccount.name)' is already assigned to '$userLabel'."
-  }
-}
-else {
-  Write-Warning 'Signed-in user object id was not available. Storage Blob Data Reader assignment for user was skipped.'
-}
-
-
-Set-AzdEnvValue -Name 'AUTOMATION_MI_PRINCIPAL_ID' -Value $principalId
-
-# ──────────────────────────────────────────────
-# Grant Graph API permissions
-# ──────────────────────────────────────────────
-
-$mailRecipientForGraph = if ($env:MAIL_RECIPIENT) { $env:MAIL_RECIPIENT.Trim() } else { '' }
-$includeMailSend = -not [string]::IsNullOrWhiteSpace($mailRecipientForGraph)
-
-& (Join-Path $PSScriptRoot 'vendor\Azd.MaesterHooks\Grant-MaesterGraphPermissions.ps1') `
-  -TenantId $TenantId `
-  -PrincipalObjectId $principalId `
-  -PermissionProfile $PermissionProfile `
-  -IncludeMailSend $includeMailSend
-
-Write-Host "Automation account '$automationAccountName' managed identity is configured for Maester Graph permissions."
-
-# ──────────────────────────────────────────────
-# Advanced workload setup (Exchange, Teams, Azure)
-# ──────────────────────────────────────────────
-
-$exchangeSetupStatus = if ($IncludeExchange) { 'pending' } else { 'disabled' }
-$teamsSetupStatus = if ($IncludeTeams) { 'pending' } else { 'disabled' }
-$azureSetupStatus = if ($IncludeAzure) { 'pending' } else { 'disabled' }
-
-$exoAppRoleAssignmentIds = @()
-$teamsRoleAssignmentIds = @()
-$azureRoleAssignmentIds = @()
-$exoServicePrincipalDisplayName = $null
-
-if ($IncludeExchange -or $IncludeTeams) {
-  try {
-    $scopes = @(
-      'Application.Read.All',
-      'AppRoleAssignment.ReadWrite.All',
-      'Directory.Read.All',
-      'Directory.AccessAsUser.All',
-      'RoleManagement.ReadWrite.Directory'
-    )
-    Connect-MgGraphSilent -TenantId $TenantId -Scopes $scopes
-  }
-  catch {
-    $action = Resolve-StepFailureAction -StepName 'Microsoft Graph connection for advanced setup' -Message $_.Exception.Message
-    if ($action -eq 'Stop') {
-      throw
-    }
-    $exchangeSetupStatus = if ($IncludeExchange) { 'skipped' } else { $exchangeSetupStatus }
-    $teamsSetupStatus = if ($IncludeTeams) { 'skipped' } else { $teamsSetupStatus }
+# Capability selection is distinct from approval of the resulting concrete plan.
+foreach ($capability in @('IncludeMailSend', 'IncludeReportSettingsWrite')) {
+  $environmentKey = if ($capability -eq 'IncludeMailSend') { 'INCLUDE_MAIL_SEND' } else { 'INCLUDE_REPORT_SETTINGS_WRITE' }
+  if (-not $PSBoundParameters.ContainsKey($capability)) {
+    $value = $deploymentValues[$environmentKey]
+    if ($null -ne $value -and $value -notin @('true', 'false')) { throw "$environmentKey must be true or false." }
+    Set-Variable -Name $capability -Value ($value -eq 'true')
   }
 }
 
-if ($IncludeExchange -and $exchangeSetupStatus -eq 'pending') {
-  $exchangeAppRoleOk = $false
-  $exchangeRbacOk = $false
-
-  try {
-    $exchangeResourceAppId = '00000002-0000-0ff1-ce00-000000000000'
-    $exchangeManageAsAppRoleId = [Guid]'dc50a0fb-09a3-484d-be87-e023b12c6440'
-
-    $newAssignmentId = Grant-ServicePrincipalAppRoleAssignment -PrincipalObjectId $principalId -ResourceAppId $exchangeResourceAppId -AppRoleId $exchangeManageAsAppRoleId
-    if ($newAssignmentId) {
-      $exoAppRoleAssignmentIds += $newAssignmentId
-      Write-Host 'Assigned Exchange.ManageAsApp to the Automation Account managed identity.'
-    }
-    else {
-      Write-Host 'Exchange.ManageAsApp is already assigned to the Automation Account managed identity.'
-    }
-    $exchangeAppRoleOk = $true
+$targets = Resolve-MaesterDeploymentTargets -EnvironmentValues $deploymentValues -SubscriptionId $SubscriptionId -ResourceGroupName $resolvedResourceGroupName -EnvironmentName $EnvironmentName -SolutionName 'automation-account' -GetResource {
+  param($path)
+  Invoke-RestMethod -Method GET -Uri "https://management.azure.com$path" -Headers $armHeaders
+}
+$storageAccount = $targets.StorageAccount
+$webApp = $targets.WebApp
+$automationAccount = Resolve-MaesterMainDeploymentTarget -EnvironmentValues $deploymentValues `
+  -NameOutput 'automationAccountName' -PrincipalOutput 'automationPrincipalId' `
+  -ProviderType 'Microsoft.Automation/automationAccounts' -ApiVersion '2023-11-01' `
+  -SubscriptionId $SubscriptionId -ResourceGroupName $resolvedResourceGroupName `
+  -EnvironmentName $EnvironmentName -SolutionName 'automation-account' -GetResource {
+    param($path)
+    Invoke-RestMethod -Method GET -Uri "https://management.azure.com$path" -Headers $armHeaders
   }
-  catch {
-    $action = Resolve-StepFailureAction -StepName 'Exchange app role assignment (Exchange.ManageAsApp)' -Message $_.Exception.Message
-    if ($action -eq 'Stop') {
-      throw
+$automationAccountName = [string]$automationAccount.name
+$expectedAutomationAccountId = [string]$automationAccount.id
+$principalId = [string]$automationAccount.identity.principalId
+
+# Strict, local upgrade controls are separate from the shared setup wizard.
+if ($null -ne $env:AUTOMATION_UPGRADE_PRESERVE_ACCESS -and
+    $deploymentValues.ContainsKey('AUTOMATION_UPGRADE_PRESERVE_ACCESS') -and
+    $env:AUTOMATION_UPGRADE_PRESERVE_ACCESS -ine [string]$deploymentValues['AUTOMATION_UPGRADE_PRESERVE_ACCESS']) {
+  throw 'The process AUTOMATION_UPGRADE_PRESERVE_ACCESS differs from the selected azd environment.'
+}
+$preserveAccessValue = if ($deploymentValues.ContainsKey('AUTOMATION_UPGRADE_PRESERVE_ACCESS')) {
+  [string]$deploymentValues['AUTOMATION_UPGRADE_PRESERVE_ACCESS']
+} elseif ($null -ne $env:AUTOMATION_UPGRADE_PRESERVE_ACCESS) {
+  $env:AUTOMATION_UPGRADE_PRESERVE_ACCESS
+} else { 'false' }
+if ($preserveAccessValue -notin @('true', 'false')) {
+  throw 'AUTOMATION_UPGRADE_PRESERVE_ACCESS must be true or false.'
+}
+$preserveExistingAccess = $preserveAccessValue -eq 'true'
+if ($null -ne $env:AUTOMATION_EXISTING_RESOURCES -and
+    $deploymentValues.ContainsKey('AUTOMATION_EXISTING_RESOURCES') -and
+    $env:AUTOMATION_EXISTING_RESOURCES -ine [string]$deploymentValues['AUTOMATION_EXISTING_RESOURCES']) {
+  throw 'The process AUTOMATION_EXISTING_RESOURCES differs from the selected azd environment.'
+}
+$existingResourcesValue = if ($deploymentValues.ContainsKey('AUTOMATION_EXISTING_RESOURCES')) {
+  [string]$deploymentValues['AUTOMATION_EXISTING_RESOURCES']
+} elseif ($null -ne $env:AUTOMATION_EXISTING_RESOURCES) {
+  $env:AUTOMATION_EXISTING_RESOURCES
+} else { $null }
+if ($null -ne $existingResourcesValue -and $existingResourcesValue -notin @('true', 'false')) {
+  throw 'AUTOMATION_EXISTING_RESOURCES must be true or false.'
+}
+
+$jobScheduleId = [string]$deploymentValues['AUTOMATION_JOB_SCHEDULE_ID']
+if (-not (Test-MaesterGuid -Value $jobScheduleId)) {
+  throw 'AUTOMATION_JOB_SCHEDULE_ID must be a GUID before changing the Automation deployment.'
+}
+$ownershipParameters = @{
+  ReceiptAccountId = [string]$deploymentValues['AUTOMATION_OWNED_ACCOUNT_ID']
+  ReceiptPrincipalId = [string]$deploymentValues['AUTOMATION_OWNED_PRINCIPAL_ID']
+  ReceiptJobScheduleId = [string]$deploymentValues['AUTOMATION_OWNED_JOB_SCHEDULE_ID']
+  AdoptAccountId = [string]$deploymentValues['AUTOMATION_ADOPT_ACCOUNT_ID']
+  AdoptPrincipalId = [string]$deploymentValues['AUTOMATION_ADOPT_PRINCIPAL_ID']
+  AdoptJobScheduleId = [string]$deploymentValues['AUTOMATION_ADOPT_JOB_SCHEDULE_ID']
+}
+
+function Get-MaesterPostDeployAutomationState {
+  # Never interpret an unreadable, malformed, or truncated inventory as absence.
+  $account = Resolve-MaesterMainDeploymentTarget -EnvironmentValues $deploymentValues `
+    -NameOutput 'automationAccountName' -PrincipalOutput 'automationPrincipalId' `
+    -ProviderType 'Microsoft.Automation/automationAccounts' -ApiVersion '2023-11-01' `
+    -SubscriptionId $SubscriptionId -ResourceGroupName $resolvedResourceGroupName `
+    -EnvironmentName $EnvironmentName -SolutionName 'automation-account' -GetResource {
+      param($path)
+      Invoke-RestMethod -Method GET -Uri "https://management.azure.com$path" -Headers $armHeaders
     }
+  $inventories = @{}
+  foreach ($childType in @('jobSchedules', 'schedules', 'runbooks')) {
+    $response = Invoke-RestMethod -Method GET -Uri "https://management.azure.com$expectedAutomationAccountId/$childType`?api-version=2023-11-01" -Headers $armHeaders
+    Assert-MaesterCompleteInventory -Response $response -Name $childType
+    $inventories[$childType] = @($response.value)
   }
-
-  try {
-    $miSp = Invoke-MgGraphRequest -Method GET -Uri "https://graph.microsoft.com/v1.0/servicePrincipals/${principalId}?`$select=id,appId,displayName"
-    if (-not $miSp -or -not $miSp.appId) {
-      throw 'Could not resolve managed identity service principal appId for Exchange setup.'
-    }
-
-    $exoServicePrincipalDisplayName = $miSp.displayName
-
-    $installMsg = "Exchange Online PowerShell is required to grant the managed identity the Exchange RBAC role 'View-Only Configuration'."
-    if (-not (Test-ModuleAvailable -ModuleName 'ExchangeOnlineManagement' -InstallMessage $installMsg)) {
-      throw 'ExchangeOnlineManagement module is not available. Install it and rerun setup with -IncludeExchange.'
-    }
-
-    # Resolve tenant initial domain for Exchange AccessToken connection
-    $exoOrganization = $null
-    try {
-      $orgResponse = Invoke-MgGraphRequest -Method GET -Uri 'https://graph.microsoft.com/v1.0/organization?$select=verifiedDomains'
-      if ($orgResponse.value -and $orgResponse.value.Count -gt 0) {
-        $initialDomain = @($orgResponse.value[0].verifiedDomains | Where-Object { $_.isInitial -eq $true }) | Select-Object -First 1
-        if ($initialDomain) {
-          $exoOrganization = $initialDomain.name
-        }
-      }
-    }
-    catch {
-      Write-Verbose "Could not resolve tenant initial domain: $($_.Exception.Message)"
-    }
-
-    Connect-ExchangeOnlineSilent -Organization $exoOrganization
-
-    try {
-      New-ServicePrincipal -AppId $miSp.appId -ObjectId $principalId -DisplayName $miSp.displayName | Out-Null
-      Write-Host "Created/linked Exchange service principal for '$($miSp.displayName)'."
-    }
-    catch {
-      Write-Verbose ("New-ServicePrincipal returned an error (often safe to ignore if it already exists): {0}" -f $_.Exception.Message)
-    }
-
-    try {
-      $roleAssignment = New-ManagementRoleAssignment -Role 'View-Only Configuration' -App $miSp.displayName -ErrorAction Stop
-      if ($roleAssignment -and $roleAssignment.Identity) {
-        Write-Host "Assigned Exchange RBAC role 'View-Only Configuration' to '$($miSp.displayName)'."
-      }
-      else {
-        Write-Host "Ensured Exchange RBAC role 'View-Only Configuration' is assigned to '$($miSp.displayName)'."
-      }
-      $exchangeRbacOk = $true
-    }
-    catch {
-      $message = $_.Exception.Message
-      if ($message -match 'already exists') {
-        Write-Host "Exchange RBAC role 'View-Only Configuration' is already assigned to '$($miSp.displayName)'."
-        $exchangeRbacOk = $true
-      }
-      else {
-        throw
-      }
-    }
+  Assert-MaesterJobScheduleWriteTarget -ExpectedAccountId $expectedAutomationAccountId -ExpectedPrincipalId $principalId `
+    -JobScheduleId $jobScheduleId -Account $account -JobSchedules $inventories['jobSchedules'] @ownershipParameters
+  $ownership = [pscustomobject]@{ JobScheduleId = $jobScheduleId; OwnedJobScheduleId = '' }
+  if (@($inventories['jobSchedules'] | Where-Object {
+      [string]$_.properties.schedule.name -ieq 'maester-weekly-sunday' -and
+      [string]$_.properties.runbook.name -ieq 'maester-runbook'
+    }).Count -gt 0) {
+    $ownership = Resolve-MaesterJobScheduleOwnership -ExpectedAccountId $expectedAutomationAccountId `
+      -Account $account -JobSchedules $inventories['jobSchedules'] @ownershipParameters
   }
-  catch {
-    $action = Resolve-StepFailureAction -StepName 'Exchange RBAC assignment (View-Only Configuration)' -Message $_.Exception.Message
-    if ($action -eq 'Stop') {
-      throw
-    }
-  }
+  $resources = Assert-MaesterExistingAutomationResources -ExpectedAccountId $expectedAutomationAccountId `
+    -Account $account -JobSchedules $inventories['jobSchedules'] -Schedules $inventories['schedules'] `
+    -Runbooks $inventories['runbooks'] -Ownership $ownership -RequireExisting:$preserveExistingAccess
+  return [pscustomobject]@{ Account = $account; Resources = $resources }
+}
 
-  if ($exchangeAppRoleOk -and $exchangeRbacOk) {
-    $exchangeSetupStatus = 'configured'
-  }
-  else {
-    $exchangeSetupStatus = 'skipped'
+# Complete all exact-target, ownership, and live-child checks before any write.
+$initialAutomationState = Get-MaesterPostDeployAutomationState
+$existingAutomationResources = [bool]$initialAutomationState.Resources.Existing
+$originalAssociationProperties = if ($existingAutomationResources) {
+  ConvertTo-MaesterJobSchedulePropertiesJson $initialAutomationState.Resources.JobSchedule.properties
+} else { $null }
+$originalScheduleProperties = if ($existingAutomationResources) {
+  ConvertTo-MaesterCanonicalJson $initialAutomationState.Resources.Schedule.properties
+} else { $null }
+if ($null -ne $existingResourcesValue -and
+    (($existingResourcesValue -eq 'true') -ne $existingAutomationResources)) {
+  throw 'The live Automation resources differ from the verified preprovision state.'
+}
+function Assert-RetainedAutomationSelection {
+  $null = Get-AzCliSubscriptionContext -SubscriptionId $SubscriptionId -TenantId $TenantId
+  $selected = Assert-MaesterAzdTarget -EnvironmentName $EnvironmentName -SubscriptionId $SubscriptionId `
+    -ResourceGroupName $resolvedResourceGroupName -ProjectRoot $projectRoot
+  foreach ($name in @(
+    'AZURE_TENANT_ID', 'automationAccountName', 'automationPrincipalId', 'AUTOMATION_JOB_SCHEDULE_ID',
+    'AUTOMATION_OWNED_ACCOUNT_ID', 'AUTOMATION_OWNED_PRINCIPAL_ID', 'AUTOMATION_OWNED_JOB_SCHEDULE_ID',
+    'AUTOMATION_ADOPT_ACCOUNT_ID', 'AUTOMATION_ADOPT_PRINCIPAL_ID', 'AUTOMATION_ADOPT_JOB_SCHEDULE_ID',
+    'AUTOMATION_UPGRADE_PRESERVE_ACCESS', 'AUTOMATION_ADOPT_SOLUTION_TAG', 'AUTOMATION_EXISTING_RESOURCES', 'STORAGE_ACCOUNT_NAME',
+    'WEB_APP_ENABLED', 'WEB_APP_NAME', 'MAESTER_SETUP_CLIENT_ID', 'MAESTER_SETUP_ACCOUNT',
+    'INCLUDE_MAIL_SEND', 'INCLUDE_REPORT_SETTINGS_WRITE'
+  )) {
+    if ([string]$selected[$name] -cne [string]$deploymentValues[$name]) {
+      throw "Deployment selection '$name' changed after setup planning."
+    }
   }
 }
 
-if ($IncludeTeams -and $teamsSetupStatus -eq 'pending') {
-  try {
-    $newTeamsRoleAssignmentId = Test-DirectoryRoleAssignment -PrincipalObjectId $principalId -RoleDisplayName 'Teams Reader'
-    if ($newTeamsRoleAssignmentId) {
-      $teamsRoleAssignmentIds += $newTeamsRoleAssignmentId
-      Write-Host "Assigned Entra directory role 'Teams Reader' to the Automation Account managed identity."
-    }
-    else {
-      Write-Host "Entra directory role 'Teams Reader' is already assigned to the Automation Account managed identity."
-    }
-
-    $teamsSetupStatus = 'configured'
-  }
-  catch {
-    $action = Resolve-StepFailureAction -StepName "Teams Reader role assignment" -Message $_.Exception.Message
-    if ($action -eq 'Stop') {
-      throw
-    }
-    $teamsSetupStatus = 'skipped'
-  }
+if ($ApplyPublication) { $Publication = $true }
+if ($Publication -and ($Apply -or $ApprovedPlanHash -or $InteractiveConsent)) {
+  throw 'Access setup and runbook publication require separate approvals.'
 }
+if (-not $Publication -and $preserveExistingAccess) {
+  Write-Host 'Verified existing Automation deployment; preserving all permissions, setup receipts, and Easy Auth settings.'
+  return
+}
+if (-not $Publication) {
+  # Access planning runs only after every deployment target and ownership guard.
+  Import-Module (Join-Path $PSScriptRoot 'vendor/Azd.MaesterHooks/Maester-ConsentPlan.psm1') -Force
+  Import-Module (Join-Path $PSScriptRoot 'Maester-SetupConsent.psm1') -Force
+  $includeWebApp = $null -ne $webApp
+  if ($AllowGraphContextReplacement -and -not $AllowInteractiveGraphLogin) {
+    throw 'Context replacement requires explicit -AllowInteractiveGraphLogin and -AllowGraphContextReplacement.'
+  }
+  if ($InteractiveConsent -and -not $AllowInteractiveGraphLogin) {
+    if ($env:CI -eq 'true' -or $env:AZD_NON_INTERACTIVE -eq 'true' -or [Console]::IsInputRedirected) {
+      throw 'Interactive setup is unavailable. Generate a plan with an existing session, then pass -Apply -ApprovedPlanHash.'
+    }
+    $answer = Read-Host "Allow normal browser sign-in if needed for setup account '$setupAccount' and tenant '$TenantId'? [y/N]"
+    $AllowInteractiveGraphLogin = $answer -match '^(?i:y|yes)$'
+  }
+  Assert-GraphAccess -TenantId $TenantId -ClientId $setupClientId -ExpectedAccount $setupAccount `
+    -Scopes (Get-MaesterSetupScopes -IncludeTeams:$IncludeTeams -IncludeWebApp:$includeWebApp) `
+    -AllowInteractive:$AllowInteractiveGraphLogin -AllowContextReplacement:$AllowGraphContextReplacement
 
-if ($IncludeAzure -and $azureSetupStatus -eq 'pending') {
-  $succeededScopes = 0
-  foreach ($scope in @($AzureScopes)) {
-    if ([string]::IsNullOrWhiteSpace($scope)) {
-      continue
+  if ($IncludeExchange) {
+    # Reading Exchange RBAC is mandatory before approval. No best-effort fallback
+    # can convert a missing module or failed inventory into a grant.
+    if (-not (Get-Module -ListAvailable -Name ExchangeOnlineManagement)) {
+      throw 'Install the reviewed ExchangeOnlineManagement module before planning Exchange access.'
     }
+    $organization = Invoke-GraphRestRequest -Method GET -Uri 'https://graph.microsoft.com/v1.0/organization?$select=verifiedDomains'
+    $domains = @($organization.value | ForEach-Object { $_.verifiedDomains } | Where-Object { $_.isInitial -eq $true })
+    if ($domains.Count -ne 1) { throw 'Exactly one initial tenant domain is required to inspect Exchange access.' }
+    Connect-ExchangeOnlineSilent -Organization $domains[0].name -TenantId $TenantId
+  }
+  $accessPlanParameters = @{
+    TenantId = $TenantId; SubscriptionId = $SubscriptionId; PrincipalObjectId = $principalId
+    SetupClientId = $setupClientId; SetupAccount = $setupAccount
+    ResourceId = $expectedAutomationAccountId; StorageAccount = $storageAccount; WebApp = $webApp; ArmHeaders = $armHeaders
+    SecurityGroupObjectId = $SecurityGroupObjectId; SecurityGroupDisplayName = $SecurityGroupDisplayName
+    PermissionProfile = $PermissionProfile; IncludeMailSend = [bool]$IncludeMailSend
+    IncludeReportSettingsWrite = [bool]$IncludeReportSettingsWrite
+    IncludeExchange = $IncludeExchange; IncludeTeams = $IncludeTeams; IncludeAzure = $IncludeAzure; AzureScopes = $AzureScopes
+  }
+  $accessPlan = Get-MaesterSetupAccessPlan @accessPlanParameters
+  Write-Host ($accessPlan | ConvertTo-Json -Depth 30)
+  if ($InteractiveConsent) {
+    $ApprovedPlanHash = Confirm-MaesterConsentPlan -Plan $accessPlan
+    $Apply = $true
+  }
+  if (-not $Apply) {
+    Write-Host 'Plan only. No setup grants, application changes, uploads, or receipts were written. Review the plan and rerun with -Apply -ApprovedPlanHash.'
+    return $accessPlan
+  }
+  Assert-RetainedAutomationSelection
+  $currentTargets = Resolve-MaesterDeploymentTargets -EnvironmentValues $deploymentValues -SubscriptionId $SubscriptionId -ResourceGroupName $resolvedResourceGroupName -EnvironmentName $EnvironmentName -SolutionName 'automation-account' -GetResource {
+    param($path)
+    Invoke-RestMethod -Method GET -Uri "https://management.azure.com$path" -Headers $armHeaders
+  }
+  if ($currentTargets.StorageAccount.id -ine $storageAccount.id -or
+      (($null -eq $currentTargets.WebApp) -ne ($null -eq $webApp)) -or
+      ($webApp -and $currentTargets.WebApp.id -ine $webApp.id)) {
+    throw 'Automation storage or Web App changed after setup planning.'
+  }
+  $null = Get-MaesterPostDeployAutomationState
+  $accessResult = Invoke-MaesterSetupAccessPlan -PlanParameters $accessPlanParameters -ApprovedPlanHash $ApprovedPlanHash
+  Set-MaesterAzdEnvValue -EnvironmentName $EnvironmentName -Name 'AUTOMATION_MI_PRINCIPAL_ID' -Value $principalId
 
-    try {
-      $newAzureAssignmentId = Test-AzureReaderRoleAssignment -Scope $scope -PrincipalObjectId $principalId -SubscriptionId $SubscriptionId
-      if ($newAzureAssignmentId) {
-        $azureRoleAssignmentIds += $newAzureAssignmentId
-        Write-Host "Granted Azure RBAC Reader to Automation managed identity at scope: $scope"
-      }
-      else {
-        Write-Host "Azure RBAC Reader already exists or was already satisfied at scope: $scope"
-      }
-      $succeededScopes++
-    }
-    catch {
-      $action = Resolve-StepFailureAction -StepName "Azure RBAC Reader assignment at scope $scope" -Message $_.Exception.Message
-      if ($action -eq 'Stop') {
-        throw
-      }
-      continue
-    }
+  $exchangeSetupStatus = if ($IncludeExchange) { 'configured' } else { 'disabled' }
+  $teamsSetupStatus = if ($IncludeTeams) { 'configured' } else { 'disabled' }
+  $azureSetupStatus = if ($IncludeAzure) { 'configured' } else { 'disabled' }
+  Set-MaesterAzdEnvValue -EnvironmentName $EnvironmentName -Name 'SETUP_EXCHANGE_STATUS' -Value $exchangeSetupStatus
+  Set-MaesterAzdEnvValue -EnvironmentName $EnvironmentName -Name 'SETUP_TEAMS_STATUS' -Value $teamsSetupStatus
+  Set-MaesterAzdEnvValue -EnvironmentName $EnvironmentName -Name 'SETUP_AZURE_STATUS' -Value $azureSetupStatus
+  foreach ($receiptName in @('EXO_APPROLE_ASSIGNMENT_IDS', 'TEAMS_READER_ROLE_ASSIGNMENT_IDS', 'AZURE_ROLE_ASSIGNMENT_IDS')) {
+    $receipts = @(Merge-MaesterSetupReceiptIds -Previous ([string]$deploymentValues[$receiptName]) -Added @($accessResult.Receipts[$receiptName]))
+    Set-MaesterAzdEnvJsonArray -EnvironmentName $EnvironmentName -Name $receiptName -Values $receipts
+  }
+  if ($IncludeExchange) {
+    Set-MaesterAzdEnvValue -EnvironmentName $EnvironmentName -Name 'EXO_SERVICE_PRINCIPAL_DISPLAY_NAME' -Value $accessResult.PrincipalDisplayName
+  }
+  if ($accessResult.EasyAuth) {
+    Set-MaesterAzdEnvValue -EnvironmentName $EnvironmentName -Name 'EASY_AUTH_ENTRA_APP_OBJECT_ID' -Value $accessResult.EasyAuth.objectId
+    Set-MaesterAzdEnvValue -EnvironmentName $EnvironmentName -Name 'EASY_AUTH_ENTRA_APP_CLIENT_ID' -Value $accessResult.EasyAuth.clientId
+    Set-MaesterAzdEnvValue -EnvironmentName $EnvironmentName -Name 'EASY_AUTH_ENTRA_APP_DISPLAY_NAME' -Value $accessResult.EasyAuth.displayName
+    $SecurityGroupObjectId = $accessResult.EasyAuth.securityGroupId
   }
 
-  $azureSetupStatus = if ($succeededScopes -gt 0) { 'configured' } else { 'skipped' }
-}
-
-Set-AzdEnvValue -Name 'SETUP_EXCHANGE_STATUS' -Value $exchangeSetupStatus
-Set-AzdEnvValue -Name 'SETUP_TEAMS_STATUS' -Value $teamsSetupStatus
-Set-AzdEnvValue -Name 'SETUP_AZURE_STATUS' -Value $azureSetupStatus
-
-Set-AzdEnvJsonArray -Name 'EXO_APPROLE_ASSIGNMENT_IDS' -Values @($exoAppRoleAssignmentIds)
-Set-AzdEnvJsonArray -Name 'TEAMS_READER_ROLE_ASSIGNMENT_IDS' -Values @($teamsRoleAssignmentIds)
-Set-AzdEnvJsonArray -Name 'AZURE_ROLE_ASSIGNMENT_IDS' -Values @($azureRoleAssignmentIds)
-
-if ($exoServicePrincipalDisplayName) {
-  Set-AzdEnvValue -Name 'EXO_SERVICE_PRINCIPAL_DISPLAY_NAME' -Value $exoServicePrincipalDisplayName
+  Write-Host 'Automation access setup completed. Review and authorize runbook publication separately.'
+  return
 }
 
 # ──────────────────────────────────────────────
 # Publish runbook to Automation Account
 # ──────────────────────────────────────────────
 
-$runbookContentPath = Join-Path -Path $PSScriptRoot -ChildPath 'Invoke-MaesterAutomationRunbook.ps1'
-if (-not (Test-Path -Path $runbookContentPath)) {
-  throw "Runbook content file was not found: $runbookContentPath"
+Import-Module (Join-Path $PSScriptRoot 'vendor/Azd.MaesterHooks/Maester-ConsentPlan.psm1') -Force
+$runbookContentPath = Join-Path $PSScriptRoot 'Invoke-MaesterAutomationRunbook.ps1'
+$runbookName = 'maester-runbook'
+$runbookBytes = [IO.File]::ReadAllBytes($runbookContentPath)
+$runbookContent = [Text.UTF8Encoding]::new($false, $true).GetString($runbookBytes)
+$expectedRunbookContent = $runbookContent.TrimStart([char]0xFEFF).Replace("`r`n", "`n")
+$localHash = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($runbookBytes)).ToLowerInvariant()
+$armApiVersion = '2024-10-23'
+$runbookResourceUri = "$expectedAutomationAccountId/runbooks/$runbookName`?api-version=$armApiVersion"
+$contentUri = "$expectedAutomationAccountId/runbooks/$runbookName/content?api-version=$armApiVersion"
+
+function Read-RetainedWeeklySchedule {
+  $id = "$expectedAutomationAccountId/schedules/maester-weekly-sunday"
+  $schedule = Invoke-RestMethod -Method GET -Uri "https://management.azure.com${id}?api-version=2023-11-01" -Headers $armHeaders
+  if ($schedule.id -ine $id -or $schedule.type -ine 'Microsoft.Automation/automationAccounts/schedules' -or $null -eq $schedule.properties) {
+    throw 'The exact retained weekly schedule could not be verified.'
+  }
+  ConvertTo-MaesterCanonicalJson $schedule.properties
 }
 
-$runbookName = 'maester-runbook'
-$runbookContent = Get-Content -Path $runbookContentPath -Raw
-$armApiVersion = '2024-10-23'
-
-$draftUri = "/subscriptions/$SubscriptionId/resourceGroups/$resolvedResourceGroupName/providers/Microsoft.Automation/automationAccounts/$automationAccountName/runbooks/$runbookName/draft/content?api-version=$armApiVersion"
-Invoke-RestMethod -Method PUT -Uri "https://management.azure.com$draftUri" -Headers $armHeaders -Body $runbookContent -ContentType 'text/powershell' | Out-Null
-Write-Host "Uploaded draft content for runbook '$runbookName'."
-
-$publishUri = "/subscriptions/$SubscriptionId/resourceGroups/$resolvedResourceGroupName/providers/Microsoft.Automation/automationAccounts/$automationAccountName/runbooks/$runbookName/publish?api-version=$armApiVersion"
-Invoke-RestMethod -Method POST -Uri "https://management.azure.com$publishUri" -Headers $armHeaders -Body '{}' -ContentType 'application/json' | Out-Null
-Write-Host "Published runbook '$runbookName' with local script content."
-
-# ──────────────────────────────────────────────
-# Easy Auth on optional Web App
-# ──────────────────────────────────────────────
-
-if ($webApp) {
-  if (-not $SecurityGroupObjectId -and -not [string]::IsNullOrWhiteSpace($SecurityGroupDisplayName)) {
-    Connect-MgGraphSilent -TenantId $TenantId -Scopes 'Group.Read.All','Directory.Read.All'
-
-    $escapedDisplayName = [System.Uri]::EscapeDataString("'$SecurityGroupDisplayName'")
-    $groupsResponse = Invoke-MgGraphRequest -Method GET -Uri "https://graph.microsoft.com/v1.0/groups?`$filter=displayName eq $escapedDisplayName&`$select=id,displayName,description&`$top=25"
-    $groupMatches = @($groupsResponse.value)
-
-    if ($groupMatches.Count -eq 0) {
-      throw "No Entra security groups found with display name '$SecurityGroupDisplayName'."
+function Get-RetainedRunbookPublicationPlan {
+  Assert-RetainedAutomationSelection
+  $live = Get-MaesterPostDeployAutomationState
+  $resource = Invoke-RestMethod -Method GET -Uri "https://management.azure.com$runbookResourceUri" -Headers $armHeaders
+  if ($resource.id -ine "$expectedAutomationAccountId/runbooks/$runbookName" -or
+      $resource.type -ine 'Microsoft.Automation/automationAccounts/runbooks' -or
+      $resource.properties.runbookType -ine 'PowerShell' -or $resource.properties.state -cne 'Published' -or
+      ($resource.properties.PSObject.Properties['draft'] -and $resource.properties.draft -and $resource.properties.draft.inEdit)) {
+    throw 'Publication requires the exact currently published runbook. Resolve any existing draft before planning.'
+  }
+  if ($resource.properties.runtimeEnvironment -cne 'PowerShell-76-Maester') {
+    throw 'The retained runbook must use its verified PowerShell-76-Maester runtime.'
+  }
+  $runbookMetadata = Get-MaesterRunbookPreservationMetadata -ExpectedAccountId $expectedAutomationAccountId `
+    -Runbook ($resource | ConvertTo-Json -Depth 100 | ConvertFrom-Json -AsHashtable -ErrorAction Stop)
+  $published = [string](Invoke-RestMethod -Method GET -Uri "https://management.azure.com$contentUri" -Headers $armHeaders)
+  if ([string]::IsNullOrWhiteSpace($published)) { throw 'Could not verify the published runbook baseline.' }
+  $publishedNormalized = $published.TrimStart([char]0xFEFF).Replace("`r`n", "`n")
+  $replaceRequired = $publishedNormalized -cne $expectedRunbookContent
+  if ($preserveExistingAccess -and $replaceRequired) {
+    throw 'Runtime-only preservation requires matching published/local runbook content.'
+  }
+  $publishedHash = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($publishedNormalized))).ToLowerInvariant()
+  $operations = @()
+  if ($replaceRequired) { $operations += 'Publish exact runbook bytes' }
+  if (-not $live.Resources.Existing) { $operations += 'Attach exact weekly schedule association' }
+  if ([string]::IsNullOrWhiteSpace($ownershipParameters.ReceiptAccountId)) { $operations += 'Record verified association ownership' }
+  $plan = New-MaesterConsentPlan -TenantId $TenantId -PrincipalObjectId $principalId `
+    -Capability 'AutomationRunbookPublication' -ManifestVersion '1.0' -ManifestSha256 $localHash `
+    -Desired $operations -Missing $operations -Details @{
+      automationAccountId = $expectedAutomationAccountId
+      runbookId = $resource.id
+      currentRunbookSha256 = $publishedHash
+      publicationSha256 = $localHash
+      runtime = $resource.properties.runtimeEnvironment
+      runbookMetadata = $runbookMetadata
+      weeklyAssociationId = $jobScheduleId
+      existingAssociation = [bool]$live.Resources.Existing
+      associationProperties = if ($live.Resources.Existing) { ConvertTo-MaesterJobSchedulePropertiesJson $live.Resources.JobSchedule.properties } else { $null }
+      scheduleProperties = Read-RetainedWeeklySchedule
     }
+  [pscustomobject]@{ Plan = $plan; Publish = $replaceRequired }
+}
 
-    if ($groupMatches.Count -eq 1) {
-      $SecurityGroupObjectId = $groupMatches[0].id
-      Write-Host "Resolved security group '$SecurityGroupDisplayName' to object ID '$SecurityGroupObjectId'."
-    }
-    else {
-      $canPrompt = $false
-      try {
-        $null = $Host.UI.RawUI
-        $canPrompt = $true
-      }
-      catch {
-        $canPrompt = $false
-      }
-
-      if (-not $canPrompt) {
-        throw "Multiple Entra security groups matched '$SecurityGroupDisplayName'. Provide SecurityGroupObjectId to avoid ambiguity."
-      }
-
-      Write-Host "Multiple groups matched '$SecurityGroupDisplayName'. Select one:"
-      for ($index = 0; $index -lt $groupMatches.Count; $index++) {
-        $item = $groupMatches[$index]
-        $description = if ($item.description) { $item.description } else { 'n/a' }
-        Write-Host ("[{0}] {1} ({2})" -f ($index + 1), $item.displayName, $description)
-      }
-
-      $selection = Read-Host 'Enter selection number'
-      $selectionValue = 0
-      if (-not [int]::TryParse($selection, [ref]$selectionValue)) {
-        throw 'Selection was not a valid number.'
-      }
-
-      $selectionIndex = $selectionValue - 1
-      if ($selectionIndex -lt 0 -or $selectionIndex -ge $groupMatches.Count) {
-        throw 'Selection is out of range.'
-      }
-
-      $SecurityGroupObjectId = $groupMatches[$selectionIndex].id
-      Write-Host "Selected security group object ID: $SecurityGroupObjectId"
-    }
+$publicationCandidate = Get-RetainedRunbookPublicationPlan
+Write-Host ($publicationCandidate.Plan | ConvertTo-Json -Depth 30)
+if (-not $ApplyPublication) { return $publicationCandidate.Plan }
+$currentPublication = Get-RetainedRunbookPublicationPlan
+if ($ApprovedPublicationPlanHash -cne $currentPublication.Plan.planHash) {
+  throw 'Runbook publication approval is missing or stale. Review the current plan before applying.'
+}
+Assert-MaesterConsentPlanApproval -Plan $currentPublication.Plan -ApprovedPlanHash $ApprovedPublicationPlanHash
+$existingAutomationResources = $currentPublication.Plan.details.existingAssociation
+$originalAssociationProperties = $currentPublication.Plan.details.associationProperties
+$originalScheduleProperties = $currentPublication.Plan.details.scheduleProperties
+if ($currentPublication.Publish) {
+  $draftUri = "$expectedAutomationAccountId/runbooks/$runbookName/draft/content?api-version=$armApiVersion"
+  Invoke-RestMethod -Method PUT -Uri "https://management.azure.com$draftUri" -Headers $armHeaders -Body $runbookBytes -ContentType 'text/powershell; charset=utf-8' | Out-Null
+  $draft = [string](Invoke-RestMethod -Method GET -Uri "https://management.azure.com$draftUri" -Headers $armHeaders)
+  if ($draft.TrimStart([char]0xFEFF).Replace("`r`n", "`n") -cne $expectedRunbookContent) {
+    throw 'The uploaded draft differs from the approved source. Inspect it before publishing.'
   }
-
-  if (-not $SecurityGroupObjectId) {
-    $canPrompt = $false
-    try {
-      $null = $Host.UI.RawUI
-      $canPrompt = $true
-    }
-    catch {
-      $canPrompt = $false
-    }
-
-    if ($canPrompt) {
-      $SecurityGroupObjectId = Read-Host "Optional Web App detected. Enter Entra security group object ID to allow access via Easy Auth"
-      $securityGroupSource = 'interactive-prompt'
-    }
-  }
-
-  if (-not $SecurityGroupObjectId) {
-    throw 'SecurityGroupObjectId is required to configure Easy Auth when includeWebApp=true. Provide -SecurityGroupObjectId, set SECURITY_GROUP_OBJECT_ID, or set EASY_AUTH_SECURITY_GROUP_OBJECT_ID.'
-  }
-
-  Connect-MgGraphSilent -TenantId $TenantId -Scopes 'Application.ReadWrite.All','Directory.Read.All','DelegatedPermissionGrant.ReadWrite.All'
-
-  $webAppName = $webApp.name
-  $webAppHostName = $webApp.properties.defaultHostName
-  $redirectUri = "https://$webAppHostName/.auth/login/aad/callback"
-  $easyAuthDisplayName = "maester-easyauth-$webAppName"
-
-  $encodedDisplayName = [System.Uri]::EscapeDataString("'$easyAuthDisplayName'")
-  $existingAppResponse = Invoke-MgGraphRequest -Method GET -Uri "https://graph.microsoft.com/v1.0/applications?`$filter=displayName eq $encodedDisplayName"
-  $existingApp = Select-UniqueGraphApplication -Response $existingAppResponse -ExpectedValue $easyAuthDisplayName
-  $desiredRedirectUris = @($redirectUri)
-  $aadApp = if ($existingApp) {
-
-    $existingRedirectUris = @()
-    if ($existingApp.web -and $existingApp.web.redirectUris) {
-      $existingRedirectUris = @($existingApp.web.redirectUris)
-    }
-
-    $mergedRedirectUris = @($existingRedirectUris + $desiredRedirectUris | Sort-Object -Unique)
-    $updateAppBody = @{
-      groupMembershipClaims = 'SecurityGroup'
-      web = @{
-        redirectUris = $mergedRedirectUris
-        implicitGrantSettings = @{
-          enableIdTokenIssuance = $true
-          enableAccessTokenIssuance = $false
-        }
-      }
-    } | ConvertTo-Json -Depth 10
-
-    Invoke-MgGraphRequest -Method PATCH -Uri "https://graph.microsoft.com/v1.0/applications/$($existingApp.id)" -Body $updateAppBody -ContentType 'application/json' | Out-Null
-    Invoke-MgGraphRequest -Method GET -Uri "https://graph.microsoft.com/v1.0/applications/$($existingApp.id)?`$select=id,appId,displayName,groupMembershipClaims,web"
-  }
-  else {
-    $createAppBody = @{
-      displayName = $easyAuthDisplayName
-      signInAudience = 'AzureADMyOrg'
-      groupMembershipClaims = 'SecurityGroup'
-      web = @{
-        redirectUris = $desiredRedirectUris
-        implicitGrantSettings = @{
-          enableIdTokenIssuance = $true
-          enableAccessTokenIssuance = $false
-        }
-      }
-    } | ConvertTo-Json -Depth 10
-    Invoke-MgGraphRequest -Method POST -Uri 'https://graph.microsoft.com/v1.0/applications' -Body $createAppBody -ContentType 'application/json'
-  }
-
-  Write-Host "Persisting Easy Auth Entra app identifiers to azd environment variables..."
-  Set-AzdEnvValue -Name 'EASY_AUTH_ENTRA_APP_OBJECT_ID' -Value $aadApp.id
-  Set-AzdEnvValue -Name 'EASY_AUTH_ENTRA_APP_CLIENT_ID' -Value $aadApp.appId
-  Set-AzdEnvValue -Name 'EASY_AUTH_ENTRA_APP_DISPLAY_NAME' -Value $aadApp.displayName
-
-  $servicePrincipalResponse = Invoke-MgGraphRequest -Method GET -Uri "https://graph.microsoft.com/v1.0/servicePrincipals?`$filter=appId eq '$($aadApp.appId)'"
-  $easyAuthServicePrincipal = $null
-  if (-not $servicePrincipalResponse.value -or $servicePrincipalResponse.value.Count -eq 0) {
-    $spBody = @{ appId = $aadApp.appId } | ConvertTo-Json
-    $easyAuthServicePrincipal = Invoke-MgGraphRequest -Method POST -Uri 'https://graph.microsoft.com/v1.0/servicePrincipals' -Body $spBody -ContentType 'application/json'
-  }
-  else {
-    $easyAuthServicePrincipal = $servicePrincipalResponse.value[0]
-  }
-
-  $graphSpResponse = Invoke-MgGraphRequest -Method GET -Uri "https://graph.microsoft.com/v1.0/servicePrincipals?`$filter=appId eq '00000003-0000-0000-c000-000000000000'&`$select=id"
-  if (-not $graphSpResponse.value -or $graphSpResponse.value.Count -eq 0) {
-    throw 'Microsoft Graph service principal was not found while configuring Easy Auth admin consent.'
-  }
-
-  $graphSpId = $graphSpResponse.value[0].id
-  $consentScope = 'openid profile email User.Read'
-  $existingGrantResponse = Invoke-MgGraphRequest -Method GET -Uri "https://graph.microsoft.com/v1.0/oauth2PermissionGrants?`$filter=clientId eq '$($easyAuthServicePrincipal.id)' and resourceId eq '$graphSpId' and consentType eq 'AllPrincipals'"
-  if ($existingGrantResponse.value -and $existingGrantResponse.value.Count -gt 0) {
-    $existingGrant = $existingGrantResponse.value[0]
-    $currentScopes = @()
-    if ($existingGrant.scope) {
-      $currentScopes = @($existingGrant.scope -split '\s+' | Where-Object { -not [string]::IsNullOrWhiteSpace($_) })
-    }
-
-    $requiredScopes = @($consentScope -split '\s+' | Where-Object { -not [string]::IsNullOrWhiteSpace($_) })
-    $mergedScopes = @($currentScopes + $requiredScopes | Sort-Object -Unique)
-    $mergedScopeString = $mergedScopes -join ' '
-
-    if ($mergedScopeString -ne $existingGrant.scope) {
-      $patchGrantBody = @{ scope = $mergedScopeString } | ConvertTo-Json
-      Invoke-MgGraphRequest -Method PATCH -Uri "https://graph.microsoft.com/v1.0/oauth2PermissionGrants/$($existingGrant.id)" -Body $patchGrantBody -ContentType 'application/json' | Out-Null
-    }
-  }
-  else {
-    $grantBody = @{
-      clientId = $easyAuthServicePrincipal.id
-      consentType = 'AllPrincipals'
-      resourceId = $graphSpId
-      scope = $consentScope
-    } | ConvertTo-Json
-
-    Invoke-MgGraphRequest -Method POST -Uri 'https://graph.microsoft.com/v1.0/oauth2PermissionGrants' -Body $grantBody -ContentType 'application/json' | Out-Null
-  }
-
-  $authPayload = @{
-    properties = @{
-      platform = @{
-        enabled = $true
-      }
-      globalValidation = @{
-        requireAuthentication = $true
-        unauthenticatedClientAction = 'RedirectToLoginPage'
-      }
-      httpSettings = @{
-        requireHttps = $true
-      }
-      identityProviders = @{
-        azureActiveDirectory = @{
-          enabled = $true
-          registration = @{
-            clientId = $aadApp.appId
-            openIdIssuer = "https://login.microsoftonline.com/$TenantId/v2.0"
-          }
-          validation = @{
-            allowedAudiences = @("https://$webAppHostName")
-            defaultAuthorizationPolicy = @{
-              allowedPrincipals = @{
-                groups = @($SecurityGroupObjectId)
-              }
-            }
-          }
-        }
-      }
-      login = @{
-        routes = @{}
-      }
-    }
-  } | ConvertTo-Json -Depth 15 -Compress
-
-  $authPath = "/subscriptions/$SubscriptionId/resourceGroups/$resolvedResourceGroupName/providers/Microsoft.Web/sites/$webAppName/config/authsettingsV2?api-version=2023-12-01"
-  Invoke-RestMethod -Method PUT -Uri "https://management.azure.com$authPath" -Headers $armHeaders -Body $authPayload -ContentType 'application/json' | Out-Null
-
-  Write-Host "Configured Easy Auth for Web App '$webAppName'."
-  Write-Host "Easy Auth Entra app display name: $easyAuthDisplayName"
-  Write-Host "Easy Auth Entra app objectId: $($aadApp.id)"
-  Write-Host "Easy Auth Entra app clientId: $($aadApp.appId)"
-  Write-Host "Easy Auth issuer: https://login.microsoftonline.com/$TenantId/v2.0"
-  Write-Host "Easy Auth groupMembershipClaims: $($aadApp.groupMembershipClaims)"
-  if ($aadApp.web -and $aadApp.web.implicitGrantSettings) {
-    Write-Host "Easy Auth implicit id_token enabled: $($aadApp.web.implicitGrantSettings.enableIdTokenIssuance)"
-  }
-  Write-Host "Easy Auth admin consent scopes: $consentScope"
-  Write-Host "Easy Auth security group: $SecurityGroupObjectId (source: $securityGroupSource)"
+  Assert-RetainedAutomationSelection
+  $publishUri = "$expectedAutomationAccountId/runbooks/$runbookName/publish?api-version=$armApiVersion"
+  Invoke-RestMethod -Method POST -Uri "https://management.azure.com$publishUri" -Headers $armHeaders -Body '{}' -ContentType 'application/json' | Out-Null
+  Write-Host "Published runbook '$runbookName' with the reviewed local content."
 }
 
 # The infrastructure creates the weekly schedule without an association. Attach it
@@ -728,48 +499,60 @@ for ($attempt = 0; $attempt -lt 30; $attempt++) {
 }
 if (-not $publishedLocalRunbook) { throw 'Local Maester runbook publication was not confirmed; weekly schedule was not attached.' }
 
-$deploymentJson = & azd env get-values --output json -e $EnvironmentName --cwd $projectRoot 2>$null
-if ($LASTEXITCODE -ne 0 -or [string]::IsNullOrWhiteSpace(($deploymentJson | Out-String))) {
-  throw 'The selected azd environment could not be read before schedule attachment.'
+# The retained template provisions the runtime. Do not rebind it during publication.
+Assert-RetainedAutomationSelection
+# Re-read all children after publication, before touching any association. Existing
+# associations are read back only, retaining custom parameters, runOn, and IDs.
+$finalAutomationState = Get-MaesterPostDeployAutomationState
+if ([bool]$finalAutomationState.Resources.Existing -ne $existingAutomationResources) {
+  throw 'The Automation association changed during postdeployment; refusing to recreate or overwrite it.'
 }
-try { $deploymentValues = $deploymentJson | ConvertFrom-Json -AsHashtable }
-catch { throw 'The selected azd environment returned invalid values before schedule attachment.' }
-if ($null -eq $deploymentValues -or [string]$deploymentValues.AZURE_ENV_NAME -cne $EnvironmentName -or
-    [string]$deploymentValues.AZURE_SUBSCRIPTION_ID -ine $SubscriptionId -or
-    [string]$deploymentValues.AZURE_RESOURCE_GROUP -ine $resolvedResourceGroupName) {
-  throw 'The selected azd environment changed before schedule attachment.'
+if ($existingAutomationResources) {
+  # The legacy inventory API verifies ownership/state but omits runtimeEnvironment.
+  # Read the exact target again through the runtime-capable API; never infer it.
+  $finalRunbook = Invoke-RestMethod -Method GET -Uri "https://management.azure.com$runbookResourceUri" -Headers $armHeaders
+  $finalRunbookRecord = $finalRunbook | ConvertTo-Json -Depth 100 | ConvertFrom-Json -AsHashtable -ErrorAction Stop
+  Get-MaesterRunbookPreservationMetadata -ExpectedAccountId $expectedAutomationAccountId -Runbook $finalRunbookRecord | Out-Null
+  $finalRuntime = $finalRunbookRecord['properties']['runtimeEnvironment']
+  if ($finalRuntime -isnot [string] -or $finalRuntime -ine 'PowerShell-76-Maester') {
+    throw 'The existing runbook runtime binding changed during final postdeployment readback.'
+  }
 }
-$expectedAutomationAccountId = "/subscriptions/$SubscriptionId/resourceGroups/$resolvedResourceGroupName/providers/Microsoft.Automation/automationAccounts/$automationAccountName"
-$jobScheduleId = [string]$deploymentValues['AUTOMATION_JOB_SCHEDULE_ID']
-$parsedJobScheduleId = [guid]::Empty
-if ([string]::IsNullOrWhiteSpace($jobScheduleId) -or -not [guid]::TryParse($jobScheduleId, [ref]$parsedJobScheduleId)) {
-  throw 'AUTOMATION_JOB_SCHEDULE_ID must be a GUID before attaching the weekly schedule.'
+if ((Read-RetainedWeeklySchedule) -cne $originalScheduleProperties) {
+  throw 'The Automation schedule properties changed during postdeployment.'
 }
+if ($existingAutomationResources -and
+    (ConvertTo-MaesterJobSchedulePropertiesJson $finalAutomationState.Resources.JobSchedule.properties) -cne $originalAssociationProperties) {
+  throw 'The existing Automation association properties changed during final inventory readback.'
+}
+$liveAccount = $finalAutomationState.Account
 $jobScheduleUri = "/subscriptions/$SubscriptionId/resourceGroups/$resolvedResourceGroupName/providers/Microsoft.Automation/automationAccounts/$automationAccountName/jobSchedules/$jobScheduleId`?api-version=2023-11-01"
-$liveAccount = Invoke-RestMethod -Method GET -Uri "https://management.azure.com$expectedAutomationAccountId`?api-version=2023-11-01" -Headers $armHeaders
-$liveSchedules = Invoke-RestMethod -Method GET -Uri "https://management.azure.com$expectedAutomationAccountId/jobSchedules?api-version=2023-11-01" -Headers $armHeaders
-if ($null -eq $liveSchedules.value -or $liveSchedules.value -isnot [System.Collections.IList] -or
-    ($liveSchedules.PSObject.Properties['nextLink'] -and $liveSchedules.nextLink)) {
-  throw 'Automation jobSchedule inventory was incomplete before association.'
-}
-Assert-MaesterJobScheduleWriteTarget -ExpectedAccountId $expectedAutomationAccountId -ExpectedPrincipalId $principalId `
-  -JobScheduleId $jobScheduleId -Account $liveAccount -JobSchedules @($liveSchedules.value) `
-  -ReceiptAccountId ([string]$deploymentValues['AUTOMATION_OWNED_ACCOUNT_ID']) `
-  -ReceiptPrincipalId ([string]$deploymentValues['AUTOMATION_OWNED_PRINCIPAL_ID']) `
-  -ReceiptJobScheduleId ([string]$deploymentValues['AUTOMATION_OWNED_JOB_SCHEDULE_ID']) `
-  -AdoptAccountId ([string]$deploymentValues['AUTOMATION_ADOPT_ACCOUNT_ID']) `
-  -AdoptPrincipalId ([string]$deploymentValues['AUTOMATION_ADOPT_PRINCIPAL_ID']) `
-  -AdoptJobScheduleId ([string]$deploymentValues['AUTOMATION_ADOPT_JOB_SCHEDULE_ID'])
-$jobScheduleBody = @{ properties = @{ schedule = @{ name = 'maester-weekly-sunday' }; runbook = @{ name = $runbookName } } } | ConvertTo-Json -Depth 5
-Invoke-RestMethod -Method PUT -Uri "https://management.azure.com$jobScheduleUri" -Headers $armHeaders -Body $jobScheduleBody -ContentType 'application/json' | Out-Null
-if ($liveAccount.id -ine $expectedAutomationAccountId -or $liveAccount.identity.principalId -ine $principalId) {
-  throw 'The Automation account identity changed before ownership could be recorded.'
+if (-not $existingAutomationResources) {
+  $jobScheduleBody = @{ properties = @{ schedule = @{ name = 'maester-weekly-sunday' }; runbook = @{ name = $runbookName } } } | ConvertTo-Json -Depth 5
+  Invoke-RestMethod -Method PUT -Uri "https://management.azure.com$jobScheduleUri" -Headers $armHeaders -Body $jobScheduleBody -ContentType 'application/json' | Out-Null
 }
 $verifiedSchedule = Invoke-RestMethod -Method GET -Uri "https://management.azure.com$jobScheduleUri" -Headers $armHeaders
+Assert-MaesterJobScheduleIdentity -ExpectedAccountId $expectedAutomationAccountId -ExpectedJobScheduleId $jobScheduleId -JobSchedule $verifiedSchedule
 Assert-MaesterOwnershipReceiptTarget -ExpectedAccountId $expectedAutomationAccountId -ExpectedPrincipalId $principalId `
   -ExpectedJobScheduleId $jobScheduleId -Account $liveAccount -JobSchedule $verifiedSchedule
-Set-AzdEnvValue -Name 'AUTOMATION_OWNED_ACCOUNT_ID' -Value $expectedAutomationAccountId
-Set-AzdEnvValue -Name 'AUTOMATION_OWNED_PRINCIPAL_ID' -Value $principalId
-Set-AzdEnvValue -Name 'AUTOMATION_OWNED_JOB_SCHEDULE_ID' -Value $jobScheduleId
-Write-Host "Attached verified local runbook '$runbookName' to the weekly schedule."
-
+if ($existingAutomationResources -and
+    (ConvertTo-MaesterJobSchedulePropertiesJson $verifiedSchedule.properties) -cne $originalAssociationProperties) {
+  throw 'The existing Automation association properties changed during postdeployment.'
+}
+# Preserve existing receipts exactly; explicit adoption records a receipt only
+# after the live association has been verified without rewriting it.
+if ([string]::IsNullOrWhiteSpace($ownershipParameters.ReceiptAccountId)) {
+  Set-MaesterAzdEnvValue -EnvironmentName $EnvironmentName -Name 'AUTOMATION_OWNED_ACCOUNT_ID' -Value $expectedAutomationAccountId
+  Set-MaesterAzdEnvValue -EnvironmentName $EnvironmentName -Name 'AUTOMATION_OWNED_PRINCIPAL_ID' -Value $principalId
+  Set-MaesterAzdEnvValue -EnvironmentName $EnvironmentName -Name 'AUTOMATION_OWNED_JOB_SCHEDULE_ID' -Value $jobScheduleId
+}
+if ($existingAutomationResources) {
+  Write-Host "Verified existing weekly association for local runbook '$runbookName'; its properties were retained."
+}
+else {
+  # The successful first association is now an existing deployment, including
+  # when a caller retries this script directly after a later summary failure.
+  Set-MaesterAzdEnvValue -EnvironmentName $EnvironmentName -Name 'AUTOMATION_EXISTING_RESOURCES' -Value 'true'
+  $env:AUTOMATION_EXISTING_RESOURCES = 'true'
+  Write-Host "Attached verified local runbook '$runbookName' to the weekly schedule."
+}
