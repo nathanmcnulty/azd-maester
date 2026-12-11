@@ -68,12 +68,14 @@ Describe 'Azure DevOps runtime package integrity' {
     }, $false)
     $pipelineRepoPath = 'azure-pipelines.yml'
     $renderedPipeline = $runnerScriptContent = $moduleInstallerContent = $moduleLockContent = 'fixture'
-    $projectRoot = $repoRoot
+    $assessmentEvidenceContent = Get-Content -LiteralPath (Join-Path $repoRoot 'scripts/Maester.AssessmentEvidence.psm1') -Raw
+    $driftInputsContent = Get-Content -LiteralPath (Join-Path $repoRoot 'scripts/Maester.DriftInputs.psm1') -Raw
+    $driftRunContent = Get-Content -LiteralPath (Join-Path $repoRoot 'scripts/Maester.DriftRun.psm1') -Raw
     . ([scriptblock]::Create($assignment.Extent.Text))
     foreach ($name in @('Maester.AssessmentEvidence.psm1', 'Maester.DriftInputs.psm1', 'Maester.DriftRun.psm1')) {
       $payload = @($pipelineFiles | Where-Object Path -CEQ "scripts/$name")
       $payload.Count | Should -Be 1
-      $payload[0].Content | Should -BeExactly (Get-Content -LiteralPath (Join-Path $projectRoot "scripts/$name") -Raw)
+      $payload[0].Content | Should -BeExactly (Get-Content -LiteralPath (Join-Path $repoRoot "scripts/$name") -Raw)
     }
   }
 

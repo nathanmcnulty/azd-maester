@@ -334,6 +334,16 @@ Describe 'Exact nested deployment target binding' {
         Should -BeLessThan $setup.IndexOf("Set-MaesterAzdEnvValue -EnvironmentName `$EnvironmentName -Name 'EASY_AUTH_ENTRA_APP_OBJECT_ID'", [StringComparison]::Ordinal)
       return
     }
+    if ($variant -eq 'azure-devops') {
+      $setup | Should -Match 'Assert-MaesterAzdTarget @target'
+      $setup | Should -Match "Resolve-MaesterDeploymentTargets.*-SolutionName 'azure-devops'"
+      $setup | Should -Match 'Deployment targets changed after setup planning'
+      $setup | Should -Match 'if \(-not \$Apply\) \{ return \$accessPlan \}'
+      $setup | Should -Match 'if \(-not \(\$ApplyPublication -or \$ApplyValidation\)\) \{ return \$stagePlan \}'
+      $setup.IndexOf('Assert-MaesterConsentPlanApproval', [StringComparison]::Ordinal) |
+        Should -BeLessThan $setup.IndexOf('$pushed = Push-RepositoryFiles', [StringComparison]::Ordinal)
+      return
+    }
     $setup | Should -Match "Select-ExactMaesterResource -Payload .* -Name \(\[string\]\`$deploymentValues\['STORAGE_ACCOUNT_NAME'\]\)"
     $setup | Should -Match "\[string\]\`$deploymentValues\['WEB_APP_ENABLED'\] -eq 'true'"
     $setup | Should -Not -Match 'preferredWebAppName|preferredStorageAccountName'

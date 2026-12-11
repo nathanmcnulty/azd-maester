@@ -25,20 +25,38 @@ During interactive `azd up`, the preprovision wizard prompts for:
 
 For non-interactive runs (`azd up --no-prompt`), if `AZURE_RESOURCE_GROUP` is set, `preup` creates it automatically when missing.
 
-## What setup does
+## Review setup and deployment stages
 
-- Resolves azd environment values through the preprovision wizard and provisions Azure infra.
-- Creates or reuses Azure Repos repository (default enabled).
-- Creates or reuses Azure DevOps service connection with workload identity federation (`CreationMode=Manual`).
-- Creates or reuses Entra app/service principal and federated credential.
-- Finalizes service connection with the federated app identity.
-- Grants Graph app roles required by Maester (`Minimal` or `Extended` profile).
-- Optionally grants:
-  - Exchange `Exchange.ManageAsApp` + Exchange RBAC `View-Only Configuration`
-  - Entra `Teams Reader`
-  - Azure RBAC `Reader` at selected scopes
-- Renders and pushes pipeline files to Azure Repos.
-- Creates or reuses pipeline and validates first run (default enabled).
+Use PowerShell 7.6 or newer. Select the azd environment and configure
+`MAESTER_SETUP_CLIENT_ID` and `MAESTER_SETUP_ACCOUNT` for the
+administrator-bootstrapped, tenant-owned setup client. The setup script uses the
+bound Process-scoped delegated session for that exact client, account, tenant
+and required scopes. It can prompt for normal sign-in when explicitly enabled.
+The deployed pipeline uses its separately verified federated application.
+
+Run each stage using `./scripts/Setup-PostDeploy.ps1 -EnvironmentName <env>`
+and the arguments below. Review the returned plan before you apply its hash.
+If the inventory changes, generate and review a fresh plan.
+
+| Stage | Generate plan | Apply the same stage |
+| --- | --- | --- |
+| Repository, service connection and application federation | `-Bootstrap` | `-ApplyBootstrap -ApprovedBootstrapPlanHash <hash>` |
+| Deployment access for the verified workload | No stage flag | `-Apply -ApprovedPlanHash <hash>` |
+| Exact pipeline source and definition | `-PublishPipeline` | `-ApplyPublication -ApprovedPublicationPlanHash <hash>` |
+| Pipeline execution at the selected definition revision and commit | `-ValidatePipeline` | `-ApplyValidation -ApprovedValidationPlanHash <hash>` |
+
+New bootstrap identifiers can require more than one bootstrap plan. Each plan
+stops after its reviewed operations. Postprovision defaults to the access plan
+once federation is ready. Full is the default profile, Minimal is available,
+and existing Extended selections are preserved. Mail.Send and report-settings
+write are separate default-off capabilities.
+
+Publication checks the selected branch, the rendered payload hashes and the
+definition binding. If Git or Azure DevOps rejects a change, inspect the
+repository and regenerate the plan before retrying. Execution requires
+separate approval of the exact project, repository, branch, pipeline revision,
+YAML path and source commit. The publishing stage also includes the schedule
+defined in the reviewed YAML.
 
 ## Permission lifecycle
 
@@ -72,8 +90,7 @@ Some environments already have the required Microsoft Graph permissions consente
 ## Notes
 
 - This solution intentionally avoids secrets and certificates.
-- If automatic repository push fails, setup writes manual files to `outputs/<env>-pipeline-files`.
-- Setup summary is written to `outputs/<env>-setup-summary.md`.
+- Bootstrap, access, publication and execution return their own plan or result. Exact IDs and owned assignment receipts are persisted to the selected azd environment after an approved operation.
 
 ## Script map
 

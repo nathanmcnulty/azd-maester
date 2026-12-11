@@ -197,23 +197,52 @@
       "sourceMatch": true
     },
     {
+      "path": "azure-devops/scripts/Maester-AdoBootstrap.psm1",
+      "sourceRepository": "nathanmcnulty/azd-maester-azuredevops",
+      "sourceCommit": "ad904219e256e34fc5a809e6f337923f15670da2",
+      "sha256": "19A9C28D1AFF0DF6C77511DE0F6F17D9AF255F3C4318F93C08876DE9AACD9076",
+      "sourceSha256": "4D1B048A712BEBDECB417363278D2784F607628D8ECE4895574B46F4532EBB6B",
+      "sourceMatch": false,
+      "legacyReason": "Binds setup client/account and recorded repository, and exposes the exact Azure DevOps request boundary."
+    },
+    {
+      "path": "azure-devops/scripts/Maester-AdoSetupConsent.psm1",
+      "sourceRepository": "nathanmcnulty/azd-maester-azuredevops",
+      "sourceCommit": "ad904219e256e34fc5a809e6f337923f15670da2",
+      "sha256": "F8456567BC02761BAE5227888D6F9EB98495FAB340ED974F1A3067A2B0BAE52F",
+      "sourceSha256": "D1A0F8789F0DC66FACDCFCF6C522BEEA42947B1B51FB431C8431F526D460A9E9",
+      "sourceMatch": false,
+      "legacyReason": "Binds setup client/account and excludes source publication and execution from access approval.",
+      "sourcePath": "scripts/Maester-SetupConsent.psm1"
+    },
+    {
+      "path": "azure-devops/scripts/Resolve-DeploymentTargets.ps1",
+      "sourceRepository": "nathanmcnulty/azd-maester-azuredevops",
+      "sourceCommit": "ad904219e256e34fc5a809e6f337923f15670da2",
+      "sha256": "863FAA4109693D4164BD23F0F79D122416E7801B74F8FE31DAEDACBBDA379F3A",
+      "sourceSha256": "863FAA4109693D4164BD23F0F79D122416E7801B74F8FE31DAEDACBBDA379F3A",
+      "sourceMatch": true,
+      "legacyReason": "Uses the reviewed exact storage and optional Web App resolver."
+    },
+    {
       "path": "azure-devops/scripts/Invoke-PipelineValidation.ps1",
       "sourceRepository": "nathanmcnulty/azd-maester-azuredevops",
-      "sourceCommit": "beb69ac1901393d04ca6dcfbfb639865566044f4",
-      "sha256": "52D30B0A473088C1F37B4F9BAD32C03D8209B986A3EF03DCFDB16A687A764304",
-      "sourceSha256": "4C5C8BF261FBF7CAFA531DF45156BC727F9C5E6B7196C74957AD41FB536459DD",
+      "sourceCommit": "ad904219e256e34fc5a809e6f337923f15670da2",
+      "sha256": "A00102B44B1B3E7F28734C0EBFD6CEF03DCEB04B86EB3AB60D653361BE8CF752",
+      "sourceSha256": "B59A0E279922AD8FB045A2ADE78F475007419742F68C5EA97F088DB9D518CA04",
       "sourceMatch": false,
-      "legacyReason": "Legacy validator retains Azure PowerShell token fallback; task timeline classification is shared."
+      "legacyReason": "Requires an approved execution plan and queues by exact definition revision and repository commit.",
+      "previousMaintainedSha256": "52D30B0A473088C1F37B4F9BAD32C03D8209B986A3EF03DCFDB16A687A764304"
     },
     {
       "path": "azure-devops/scripts/Setup-PostDeploy.ps1",
       "sourceRepository": "nathanmcnulty/azd-maester-azuredevops",
-      "sourceCommit": "beb69ac1901393d04ca6dcfbfb639865566044f4",
-      "sha256": "3AB05047B8AEDF90662482C8F0A6BDAE069C9CFAD1C035A606A1F926BC47AA33",
-      "sourceSha256": "77ED8DA6245849D76FC69007813D836DD6B15D979DD1F8E725EC60BD28E043E1",
+      "sourceCommit": "ad904219e256e34fc5a809e6f337923f15670da2",
+      "sha256": "D9946BAE0EDDD725469A70FD8BE3973FA47580707D59D1FC749F1BC6D0A75A44",
+      "sourceSha256": "1D6C23B4A06D2D99D721B720F2DC60FA6F8BC7E253474D8256E5FB836DD232D6",
       "sourceMatch": false,
-      "legacyReason": "Legacy Azure DevOps authorization flow now rejects ambiguous Graph applications and verifies exact storage/Web App identities before role or Easy Auth changes. Retained publishing includes the Maester 2.3 runner modules and renders the selected permission profile.",
-      "previousMaintainedSha256": "BD89F9EE8C4C97E75E753BB653D90FBA05D8E079EC26463D79C373C425E33D22"
+      "legacyReason": "Retained entrypoint binds the selected azd snapshot and keeps federation bootstrap, access, exact publication and execution under separate approvals.",
+      "previousMaintainedSha256": "3AB05047B8AEDF90662482C8F0A6BDAE069C9CFAD1C035A606A1F926BC47AA33"
     },
     {
       "path": "function-app/infra/main.bicep",
@@ -488,8 +517,8 @@
     },
     {
       "path": "azure-devops/scripts/Run-AzdPostProvision.ps1",
-      "sha256": "AC9350FEEDF19603842254593642D9C24E7014897FF3C104369E038668D21A9D",
-      "reason": "Legacy postprovision reads receipts from the explicitly selected azd environment."
+      "sha256": "B5FA528C172111DBBEF995A553E36F3B491CBC232D79096B630B07CAE3142762",
+      "reason": "Forwards exact selected settings and separately approved stages to the retained setup entrypoint."
     },
     {
       "path": "container-app-job/scripts/Run-AzdPreUp.ps1",

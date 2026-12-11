@@ -1,3 +1,4 @@
+#Requires -Version 7.6
 [CmdletBinding()]
 param(
   [Parameter(Mandatory = $true)]
@@ -21,12 +22,30 @@ param(
   [Parameter(Mandatory = $false)]
   [string]$TenantId,
 
+  [Parameter(Mandatory)]$ExecutionPlan,
+
+  [Parameter(Mandatory)][string]$ApprovedPlanHash,
+
   [switch]$PassThru
 )
 
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 Import-Module (Join-Path $PSScriptRoot 'PipelineValidation.Core.psm1') -Force
+Import-Module (Join-Path $PSScriptRoot 'vendor/Azd.MaesterHooks/Maester-ConsentPlan.psm1') -Force
+if ($ExecutionPlan.capability -cne 'AzureDevOpsPipelineExecution' -or $ExecutionPlan.tenantId -ine $TenantId -or
+    $ExecutionPlan.details.subscriptionId -ine $SubscriptionId -or
+    $ExecutionPlan.details.organization -cne $AdoOrganization -or $ExecutionPlan.details.project -cne $AdoProject -or
+    $ExecutionPlan.planHash -cne $ApprovedPlanHash -or @($ExecutionPlan.missing).Count -ne 1) {
+  throw 'Execution plan does not match the requested Azure DevOps target.'
+}
+Assert-MaesterConsentPlanApproval -Plan $ExecutionPlan -ApprovedPlanHash $ApprovedPlanHash
+$ExpectedPipelineBinding = $ExecutionPlan.details.inventory.pipeline
+$ExpectedSourceVersion = $ExecutionPlan.details.inventory.branchObjectId
+if (-not $ExpectedPipelineBinding -or $ExpectedSourceVersion -cnotmatch '^[0-9a-f]{40}$') {
+  throw 'An exact approved pipeline binding and source version are required.'
+}
+
 
 function ConvertTo-PlainTextToken {
   param(
@@ -51,6 +70,55 @@ function ConvertTo-PlainTextToken {
   return [string]$TokenValue
 }
 
+function Get-AzureDevOpsCliAccessToken {
+  param(
+    [Parameter(Mandatory = $false)]
+    [string]$SubscriptionId,
+
+    [Parameter(Mandatory = $false)]
+    [string]$TenantId
+  )
+
+  return Get-AzCliAccessToken -Resource '499b84ac-1321-427f-aa17-267ca6975798' -SubscriptionId $SubscriptionId -TenantId $TenantId
+}
+
+function Get-AzureDevOpsAccessToken {
+  param(
+    [Parameter(Mandatory = $false)]
+    [string]$SubscriptionId,
+
+    [Parameter(Mandatory = $false)]
+    [string]$TenantId
+  )
+
+  $cliToken = Get-AzureDevOpsCliAccessToken -SubscriptionId $SubscriptionId -TenantId $TenantId
+  if (-not [string]::IsNullOrWhiteSpace($cliToken)) {
+    return $cliToken
+  }
+
+  try {
+    $selectedAzContext = Get-AzContext -ErrorAction Stop
+    if (-not $selectedAzContext -or -not $selectedAzContext.Subscription -or -not $selectedAzContext.Tenant -or
+        $selectedAzContext.Subscription.Id -ne $SubscriptionId -or $selectedAzContext.Tenant.Id -ne $TenantId) {
+      throw 'Azure PowerShell context does not match the validated pipeline target.'
+    }
+    $tokenParams = @{ ResourceUrl = '499b84ac-1321-427f-aa17-267ca6975798' }
+    if (-not [string]::IsNullOrWhiteSpace($TenantId)) {
+      $tokenParams['TenantId'] = $TenantId
+    }
+    $tokenResponse = Get-AzAccessToken @tokenParams
+    $azToken = ConvertTo-PlainTextToken -TokenValue $tokenResponse.Token
+    if (-not [string]::IsNullOrWhiteSpace($azToken)) {
+      return $azToken.Trim()
+    }
+  }
+  catch {
+    Write-Verbose "Azure PowerShell Azure DevOps token acquisition failed: $($_.Exception.Message)"
+  }
+
+  throw 'Could not acquire an Azure DevOps token. Ensure the selected Azure CLI or Azure PowerShell account is authenticated for the target tenant.'
+}
+
 function Get-OptionalPropertyValue {
   param(
     [Parameter(Mandatory = $false)]
@@ -72,6 +140,7 @@ function Get-OptionalPropertyValue {
   return $null
 }
 
+Import-Module (Join-Path $PSScriptRoot 'vendor/Azd.MaesterHooks/Maester-SetupHelpers.psm1') -Force
 Import-Module Az.Accounts -Force
 Import-Module ADOPS -Force
 
@@ -82,7 +151,16 @@ if (-not $TenantId -and $env:AZURE_TENANT_ID) {
   $TenantId = $env:AZURE_TENANT_ID
 }
 
-if ($SubscriptionId) {
+if ([string]::IsNullOrWhiteSpace($SubscriptionId) -or [string]::IsNullOrWhiteSpace($TenantId)) {
+  throw 'SubscriptionId and TenantId are required to validate the intended pipeline target.'
+}
+$selectedSubscription = Get-AzCliSubscriptionContext -SubscriptionId $SubscriptionId -TenantId $TenantId
+$SubscriptionId = $selectedSubscription.id
+$TenantId = $selectedSubscription.tenantId
+
+$devOpsToken = Get-AzureDevOpsCliAccessToken -SubscriptionId $SubscriptionId -TenantId $TenantId
+
+if ($SubscriptionId -and [string]::IsNullOrWhiteSpace($devOpsToken)) {
   $existingContext = Get-AzContext -ErrorAction SilentlyContinue
   $requiresLogin = $true
   if ($existingContext -and $existingContext.Subscription -and $existingContext.Subscription.Id -eq $SubscriptionId) {
@@ -100,17 +178,48 @@ if ($SubscriptionId) {
   }
 }
 
-$tokenResponse = Get-AzAccessToken -ResourceUrl '499b84ac-1321-427f-aa17-267ca6975798'
-$devOpsToken = ConvertTo-PlainTextToken -TokenValue $tokenResponse.Token
+$devOpsToken = Get-AzureDevOpsAccessToken -SubscriptionId $SubscriptionId -TenantId $TenantId
 Connect-ADOPS -Organization $AdoOrganization -OAuthToken $devOpsToken -SkipVerification | Out-Null
 
-$pipeline = Get-ADOPSPipeline -Project $AdoProject -Name $PipelineName -Organization $AdoOrganization
-if (-not $pipeline) {
-  throw "Pipeline '$PipelineName' was not found in project '$AdoProject'."
+if ($ExpectedPipelineBinding) {
+  $binding = $ExpectedPipelineBinding
+  if ([string]$binding.id -cnotmatch '^[1-9][0-9]*$' -or [string]$binding.revision -cnotmatch '^[1-9][0-9]*$' -or
+      $binding.name -cne $PipelineName -or $binding.branch -cne "refs/heads/$Branch" -or
+      $ExpectedSourceVersion -cnotmatch '^[a-f0-9]{40}$') { throw 'Invalid approved pipeline validation binding.' }
+  $root = "https://dev.azure.com/$([uri]::EscapeDataString($AdoOrganization))/$([uri]::EscapeDataString($AdoProject))/_apis"
+  $instanceUri = "https://dev.azure.com/$([uri]::EscapeDataString($AdoOrganization))/_apis/connectionData?api-version=7.1-preview.1"
+  $instance = Invoke-ADOPSRestMethod -Method GET -Uri $instanceUri
+  if (-not $instance.instanceId -or $instance.instanceId -ine $ExecutionPlan.details.organizationId) {
+    throw 'Azure DevOps organization identity changed after approval.'
+  }
+  $definition = Invoke-ADOPSRestMethod -Method GET -Uri "$root/build/definitions/$($binding.id)?api-version=7.1"
+  if ([string]$definition.id -cne [string]$binding.id -or [string]$definition.revision -cne [string]$binding.revision -or
+      $definition.name -cne $PipelineName -or $definition.project.id -ine $binding.projectId -or
+      $definition.repository.id -ine $binding.repositoryId -or $definition.repository.defaultBranch -cne $binding.branch -or
+      $definition.process.yamlFilename.TrimStart('/') -cne $binding.yamlPath.TrimStart('/')) {
+    throw 'Pipeline definition changed after setup approval; validation was not queued.'
+  }
+  $filter = [uri]::EscapeDataString("heads/$Branch")
+  $refs = Invoke-ADOPSRestMethod -Method GET -Uri "$root/git/repositories/$($binding.repositoryId)/refs?filter=$filter&api-version=7.1"
+  $currentRef = @($refs.value | Where-Object name -CEQ $binding.branch)
+  if ($currentRef.Count -ne 1 -or $currentRef[0].objectId -cne $ExpectedSourceVersion) {
+    throw 'Pipeline branch changed after execution approval. Review a fresh plan.'
+  }
+  # ADOPS Start-ADOPSPipeline resolves by name internally. Queue directly by the
+  # verified ID and revision, pinning the repository commit as well as its ref.
+  $body = @{ resources = @{ repositories = @{ self = @{ refName = $binding.branch; version = $ExpectedSourceVersion } } } } | ConvertTo-Json -Depth 10 -Compress
+  $run = Invoke-ADOPSRestMethod -Method POST -Uri "$root/pipelines/$($binding.id)/runs?pipelineVersion=$($binding.revision)&api-version=7.1" -Body $body
+  $pipelineId = [string]$binding.id
+  if (-not $run.pipeline -or [string]$run.pipeline.id -cne $pipelineId -or [string]$run.pipeline.revision -cne [string]$binding.revision) {
+    throw 'Pipeline was queued but its response did not match the exact approved definition.'
+  }
+  $runRepositories = Get-OptionalPropertyValue -InputObject (Get-OptionalPropertyValue -InputObject $run -PropertyName 'resources') -PropertyName 'repositories'
+  $runSource = Get-OptionalPropertyValue -InputObject $runRepositories -PropertyName 'self'
+  if ([string](Get-OptionalPropertyValue -InputObject $runSource -PropertyName 'refName') -cne $binding.branch -or
+      [string](Get-OptionalPropertyValue -InputObject $runSource -PropertyName 'version') -cne $ExpectedSourceVersion) {
+    throw 'Pipeline was queued but its response did not verify the exact requested repository ref and source commit.'
+  }
 }
-
-$run = Start-ADOPSPipeline -Project $AdoProject -Name $PipelineName -Branch $Branch -Organization $AdoOrganization
-$pipelineId = [string](Get-OptionalPropertyValue -InputObject $pipeline -PropertyName 'id')
 $runId = [string](Get-OptionalPropertyValue -InputObject $run -PropertyName 'id')
 if (-not $runId) {
   throw "Pipeline '$PipelineName' was started but run id could not be determined."
