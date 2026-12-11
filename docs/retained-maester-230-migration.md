@@ -15,13 +15,15 @@ The only integration conflict is the validation dependency step; the stricter
 #40 PowerShell 7.6 guard and pinned Pester 6.2.0 import are retained. Neither
 upstream draft is modified or considered merged by this local integration.
 
-Function package lock, timer, assessment evidence module and focused tests are
+The Function package lock, assessment evidence module and focused tests are
 exact copies from standalone Function draft #44 at
 `a3f9bc84c9b7551d34734d2a632aa5ea14d19fe2`. The package is Maester 2.3.0, SHA-256
 `95F720822D04271F5E15F4665BC017111DC72E17B97E5D0525CB4EC2FF5BD0B0`.
-The timer includes the reviewed Blob `x-ms-date` header fix. Current runtime
-contract records identify that exact source; replaced historical source records
-remain under `previousSource`, rather than being silently rewritten.
+The retained timer was originally copied from that same revision, including the
+reviewed Blob `x-ms-date` header fix. It is now a maintained variant that rejects
+errors emitted by `Invoke-Maester` before uploading reports. The runtime contract
+records the original standalone commit and hash alongside the maintained timer
+hash. Earlier provenance remains under `previousSource`.
 
 ## Changed behavior
 

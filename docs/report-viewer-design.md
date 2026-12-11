@@ -158,7 +158,7 @@ and owned rollback. Compile each host and run its registered validations. Fixtur
 must reject invalid/missing/overage claims, forged headers and publisher attempts
 to alter auth config; they are not native-service proof.
 
-Use PowerShell 7.6+. Catalog validation pins Pester 5.7.1 and runs:
+Use PowerShell 7.6+. Catalog validation pins Pester 6.2.0 and runs:
 `Invoke-Pester -Path ./tests,./automation-account/tests,./container-app-job/tests,./function-app/tests,./azure-devops/tests -CI`.
 Its workflow compiles all four retained `infra/main.bicep` templates with Bicep
 0.46.1 and parses PowerShell. Canonical hosts retain their own registered workflows;

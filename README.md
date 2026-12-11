@@ -3,7 +3,7 @@
 Production-style `azd` templates for running Maester on Azure with Managed Identities and minimal operator steps.
 
 > [!IMPORTANT]
-> This repository contains multiple deployable solutions. The repository root is an intentional catalog and guard entry point, not a deployable Maester environment: choose one solution subfolder before running `azd up`. A root-level `azd up` exits before provisioning and prints the correct folder-specific command.
+> This repository root is a catalog and guard entry point. A root-level `azd up` exits before provisioning. Use the standalone templates for new deployments and follow the retained checkout guidance below for existing environments.
 
 ## Migration status
 
@@ -12,35 +12,80 @@ standalone template name shown below for a new deployment. The folders in this
 repository remain available only for existing catalog checkouts during the
 migration.
 
-| Legacy folder in this repository | Canonical standalone host | Host backlog | New deployment source | Existing catalog checkout command |
+| Legacy folder in this repository | Canonical standalone host | Host backlog | New deployment source | Existing catalog checkout guidance |
 | --- | --- | --- | --- | --- |
 | `automation-account` | [`nathanmcnulty/azd-maester-azureautomation`](https://github.com/nathanmcnulty/azd-maester-azureautomation) | [`docs/backlog.json`](https://github.com/nathanmcnulty/azd-maester-azureautomation/blob/main/docs/backlog.json) | `azd init -t nathanmcnulty/azd-maester-azureautomation` | `cd automation-account` then `azd up` |
-| `container-app-job` | [`nathanmcnulty/azd-maester-containerappjob`](https://github.com/nathanmcnulty/azd-maester-containerappjob) | [`docs/backlog.json`](https://github.com/nathanmcnulty/azd-maester-containerappjob/blob/main/docs/backlog.json) | `azd init -t nathanmcnulty/azd-maester-containerappjob` | `cd container-app-job` then `azd up` |
+| `container-app-job` | [`nathanmcnulty/azd-maester-containerappjob`](https://github.com/nathanmcnulty/azd-maester-containerappjob) | [`docs/backlog.json`](https://github.com/nathanmcnulty/azd-maester-containerappjob/blob/main/docs/backlog.json) | `azd init -t nathanmcnulty/azd-maester-containerappjob` | **Deployment on hold** pending PowerShell 7.6 image, bootstrap, and delivery qualification |
 | `function-app` | [`nathanmcnulty/azd-maester-functionapp`](https://github.com/nathanmcnulty/azd-maester-functionapp) | [`docs/backlog.json`](https://github.com/nathanmcnulty/azd-maester-functionapp/blob/main/docs/backlog.json) | `azd init -t nathanmcnulty/azd-maester-functionapp` | `cd function-app` then `azd up` |
 | `azure-devops` | [`nathanmcnulty/azd-maester-azuredevops`](https://github.com/nathanmcnulty/azd-maester-azuredevops) | [`docs/backlog.json`](https://github.com/nathanmcnulty/azd-maester-azuredevops/blob/main/docs/backlog.json) | `azd init -t nathanmcnulty/azd-maester-azuredevops` | `cd azure-devops` then `azd up` |
 
-Each standalone repository uses `main` as its default branch and its README
-names the corresponding `azd init -t` source. The retained Function and Automation runtimes now pin Maester `2.3.0`; the
-Container Job and Azure DevOps retained runtimes still pin `2.2.0`. Reviewed-consent adoption remains separate and
-incomplete. See the [bounded migration record](docs/retained-maester-230-migration.md).
-The templates vendor shared hook/permission behavior and the optional report web app from
-[`azd-reference`](https://github.com/nathanmcnulty/azd-reference), with exact
-component revisions and hashes in `azd-components.lock.json`.
+The retained Automation, Container Job, and Function runtimes pin Maester
+2.3.0. The retained Azure DevOps runtime pins 2.2.0. The Container Job package
+pin covers the assessment runner. Deployment stays on hold until its
+PowerShell 7.6 image, bootstrap, and delivery paths are qualified.
+
+See the [bounded migration record](docs/retained-maester-230-migration.md)
+for the adopted draft bytes and the remaining consent work.
+
+Each standalone README names its own azd init source and documents its
+supported Maester pin. See the [verified release and host evidence](docs/maester-release-tracking.md)
+for the current snapshot and the catalog's read-only upstream release report.
+The standalone templates vendor shared hooks, permissions and the optional
+report web app from [azd-reference](https://github.com/nathanmcnulty/azd-reference).
+Each host records exact component revisions and hashes in azd-components.lock.json.
 
 Route future host defects and implementation work to the corresponding
 standalone repository and its `docs/backlog.json`. This catalog backlog tracks
 only remaining catalog/migration work and defects in the retained legacy copy.
-The Azure DevOps reports [#12](https://github.com/nathanmcnulty/azd-maester/issues/12),
-[#13](https://github.com/nathanmcnulty/azd-maester/issues/13),
-[#14](https://github.com/nathanmcnulty/azd-maester/issues/14), and
-[#15](https://github.com/nathanmcnulty/azd-maester/issues/15) remain open here.
-The standalone Azure DevOps [PR #18](https://github.com/nathanmcnulty/azd-maester-azuredevops/pull/18)
-fixes only repository staging when `TEMP` is absent; it does not resolve or
-close those broader reports.
 
 This catalog is intentionally not archived. Removing or archiving the legacy
 folders requires separate authorization plus verified source history and
 migration evidence.
+
+### Azure DevOps legacy issue handoff
+
+The four catalog reports remain open. The canonical Azure DevOps backlog owns
+further implementation and provider qualification. The dispositions below use
+the retained catalog source and the [pinned standalone main snapshot][ado-main].
+
+| Catalog report | Source and offline evidence | Standalone disposition and remaining evidence |
+| --- | --- | --- |
+| [#12][core-12] Empty repository push | Both [retained setup][core-push] and [standalone setup][ado-push] clone, check out the branch, commit and push. A local bare Git probe using the retained function created `refs/heads/main` and the pipeline YAML. The standalone backlog records the same offline bootstrap, along with seeded, unchanged and failed-clone controls. | [MADO-008][ado-008] requires provider evidence. Capture the redacted clone and first-push results for a newly created Azure Repos repository, then the REST branch/YAML lookup. The merged [TEMP fix][ado-18] exercised mocked Git and covers staging only. |
+| [#13][core-13] Null path warning and manual fallback | The [retained staging path][core-push] uses `$env:TEMP`. With `TEMP` unset, an offline probe reproduced the reported null-path warning before Git and the [retained catch block][core-fallback] still wrote the manual YAML. [Standalone fallback][ado-fallback] also assigns the output path before writing. | [MADO-007][ado-007] records a shipped fix for the unset-`TEMP` trigger using the [platform temp path][ado-temp]. The original provider run has no trace establishing its cause. For any recurrence, capture the failing statement and confirm manual output and the upload/rerun path through pipeline creation. |
+| [#14][core-14] Viewer-group wizard | [Retained postdeploy][core-group] requires an object ID or resolves a unique display name. The [retained wizard][core-wizard] and [standalone wizard][ado-wizard] normalize a non-empty GUID, retry invalid interactive input, and explain how to find or create a group or disable the Web App. [Standalone setup][ado-group] still enforces a viewer group for Easy Auth. | [MADO-006][ado-006] records the format and persistence work as done, with offline coverage for invalid, cached and Web App-disabled inputs. Directory existence and Easy Auth member/nonmember access still require provider evidence. |
+| [#15][core-15] MFA/token expiry | The [retained wrapper][core-target] checks the selected azd environment and expected scope. Standalone [preflight][ado-auth] obtains an Azure DevOps token through `az`, and [postdeploy][ado-refresh] can refresh Az PowerShell from the Azure CLI. Draft [#24][ado-24] checks the resulting [Az tenant and subscription][ado-24-guard] before target discovery. | [MADO-005][ado-005] remains proposed. A redacted MFA trace must identify whether expiry occurs in azd provisioning, Azure CLI Azure DevOps token acquisition, or postprovision Az PowerShell refresh. The source establishes separate authentication steps and gives no evidence of az/azd cache synchronization. |
+
+Draft [#36][ado-36] stages [Maester 2.3 federated setup and consent][ado-consent]
+for review. Acceptance still requires live evidence from the repository and
+branch lookup, service connection and federation, pipeline run and report
+publication, and any enabled Easy Auth access checks.
+
+[core-12]: https://github.com/nathanmcnulty/azd-maester/issues/12
+[core-13]: https://github.com/nathanmcnulty/azd-maester/issues/13
+[core-14]: https://github.com/nathanmcnulty/azd-maester/issues/14
+[core-15]: https://github.com/nathanmcnulty/azd-maester/issues/15
+[core-push]: https://github.com/nathanmcnulty/azd-maester/blob/9fc88e0cc46662950369c78193905f5edd47f4b5/azure-devops/scripts/Setup-PostDeploy.ps1#L325-L407
+[core-fallback]: https://github.com/nathanmcnulty/azd-maester/blob/9fc88e0cc46662950369c78193905f5edd47f4b5/azure-devops/scripts/Setup-PostDeploy.ps1#L1511-L1574
+[core-group]: https://github.com/nathanmcnulty/azd-maester/blob/9fc88e0cc46662950369c78193905f5edd47f4b5/azure-devops/scripts/Setup-PostDeploy.ps1#L1256-L1284
+[core-wizard]: https://github.com/nathanmcnulty/azd-maester/blob/9fc88e0cc46662950369c78193905f5edd47f4b5/azure-devops/scripts/vendor/Azd.MaesterHooks/Maester-UpWizard.psm1#L246-L312
+[core-target]: https://github.com/nathanmcnulty/azd-maester/blob/9fc88e0cc46662950369c78193905f5edd47f4b5/azure-devops/scripts/Run-AzdPreProvision.ps1#L16-L26
+[ado-main]: https://github.com/nathanmcnulty/azd-maester-azuredevops/tree/7175efe26178f80a2662be55ec3af36d34f1fe92
+[ado-push]: https://github.com/nathanmcnulty/azd-maester-azuredevops/blob/7175efe26178f80a2662be55ec3af36d34f1fe92/scripts/Setup-PostDeploy.ps1#L403-L482
+[ado-fallback]: https://github.com/nathanmcnulty/azd-maester-azuredevops/blob/7175efe26178f80a2662be55ec3af36d34f1fe92/scripts/Setup-PostDeploy.ps1#L1603-L1666
+[ado-wizard]: https://github.com/nathanmcnulty/azd-maester-azuredevops/blob/7175efe26178f80a2662be55ec3af36d34f1fe92/scripts/vendor/Azd.MaesterHooks/Maester-UpWizard.psm1#L246-L312
+[ado-group]: https://github.com/nathanmcnulty/azd-maester-azuredevops/blob/7175efe26178f80a2662be55ec3af36d34f1fe92/scripts/Setup-PostDeploy.ps1#L1348-L1376
+[ado-auth]: https://github.com/nathanmcnulty/azd-maester-azuredevops/blob/7175efe26178f80a2662be55ec3af36d34f1fe92/scripts/Run-AzdPreProvision.ps1#L23-L48
+[ado-refresh]: https://github.com/nathanmcnulty/azd-maester-azuredevops/blob/7175efe26178f80a2662be55ec3af36d34f1fe92/scripts/Setup-PostDeploy.ps1#L705-L743
+[ado-005]: https://github.com/nathanmcnulty/azd-maester-azuredevops/blob/7175efe26178f80a2662be55ec3af36d34f1fe92/docs/backlog.json#L167-L197
+[ado-006]: https://github.com/nathanmcnulty/azd-maester-azuredevops/blob/7175efe26178f80a2662be55ec3af36d34f1fe92/docs/backlog.json#L199-L237
+[ado-007]: https://github.com/nathanmcnulty/azd-maester-azuredevops/blob/7175efe26178f80a2662be55ec3af36d34f1fe92/docs/backlog.json#L240-L273
+[ado-008]: https://github.com/nathanmcnulty/azd-maester-azuredevops/blob/7175efe26178f80a2662be55ec3af36d34f1fe92/docs/backlog.json#L276-L310
+[ado-18]: https://github.com/nathanmcnulty/azd-maester-azuredevops/pull/18
+[ado-temp]: https://github.com/nathanmcnulty/azd-maester-azuredevops/blob/6d1930742b93b16dfaf61bc0ceb8f215f6eff5f4/scripts/Setup-PostDeploy.ps1#L416-L430
+[ado-24]: https://github.com/nathanmcnulty/azd-maester-azuredevops/pull/24
+[ado-24-guard]: https://github.com/nathanmcnulty/azd-maester-azuredevops/blob/87cacb1f926971b1ad4ead8e4ed497c50021f9d4/scripts/Setup-PostDeploy.ps1#L740-L748
+[ado-36]: https://github.com/nathanmcnulty/azd-maester-azuredevops/pull/36
+[ado-consent]: https://github.com/nathanmcnulty/azd-maester-azuredevops/blob/ad904219e256e34fc5a809e6f337923f15670da2/docs/setup-consent.md#L67-L161
 
 https://github.com/user-attachments/assets/c2781a8e-46f6-4be0-8bf2-27f3b6425748
 
@@ -64,13 +109,11 @@ For a new deployment, run the standalone `azd init -t` command from the mapping
 table, then run `azd up` from the initialized template root.
 
 For an existing checkout of this catalog repository, choose a retained solution
-folder and run `azd up` there:
+folder from the commands below. The retained Container Job is on deployment
+hold for both new and existing environments.
 
 - ### [automation-account](automation-account/README.md)
   - `cd automation-account`
-  - `azd up`
-- ### [container-app-job](container-app-job/README.md)
-  - `cd container-app-job`
   - `azd up`
 - ### [function-app](function-app/README.md)
   - `cd function-app`
@@ -80,8 +123,8 @@ folder and run `azd up` there:
   - `azd up`
 
 The repository root has no deployable infrastructure. If you run `azd up` from
-the root, the guard prints these folder-specific legacy commands and exits before
-provisioning.
+the root, the guard exits before provisioning. It lists the available retained
+commands and the Container Job deployment hold.
 
 `azd up` runs a full interactive preprovision wizard for include flags and required values (for example security group and Azure DevOps org/project).
 

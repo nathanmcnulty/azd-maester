@@ -372,17 +372,24 @@ if (-not [string]::IsNullOrWhiteSpace($MailRecipient)) {
 
 Write-Output "Running Invoke-Maester from test path '$testsPath'"
 $previousDriftRoot = [Environment]::GetEnvironmentVariable('MAESTER_FOLDER_DRIFT', 'Process')
+$previousErrorActionPreference = $ErrorActionPreference
 try {
   [Environment]::SetEnvironmentVariable('MAESTER_FOLDER_DRIFT', [System.Management.Automation.Language.NullString]::Value, 'Process')
-  $maesterOutput = @(Invoke-Maester @maesterInvokeParameters)
+  $ErrorActionPreference = 'Continue'
+  # Capture emitted errors. ErrorVariable also includes errors handled inside Maester and Pester.
+  $invocationOutput = @(Invoke-Maester @maesterInvokeParameters 2>&1)
+  $invocationErrors = @($invocationOutput | Where-Object { $_ -is [Management.Automation.ErrorRecord] })
+  $maesterOutput = @($invocationOutput | Where-Object { $_ -isnot [Management.Automation.ErrorRecord] })
 }
 catch {
   throw "Invoke-Maester failed: $($_.Exception.Message)"
 }
 finally {
+  $ErrorActionPreference = $previousErrorActionPreference
   $restoreDriftRoot = if ($null -eq $previousDriftRoot) { [System.Management.Automation.Language.NullString]::Value } else { $previousDriftRoot }
   [Environment]::SetEnvironmentVariable('MAESTER_FOLDER_DRIFT', $restoreDriftRoot, 'Process')
 }
+if ($invocationErrors.Count -gt 0) { throw 'assessment.invocationErrors' }
 Write-Output 'Invoke-Maester execution completed.'
 
 # ──────────────────────────────────────────────

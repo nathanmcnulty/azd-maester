@@ -41,7 +41,11 @@ $DashboardContainer = 'latest'
 function Write-Step { param([string] $Message) }
 function Invoke-Maester {
   if ($env:RUNNER_TEST_MODE -eq 'throw') { throw 'simulated execution failure' }
-  if ($env:RUNNER_TEST_MODE -in @('result','invalid-counts')) {
+  if ($env:RUNNER_TEST_MODE -eq 'emitted-error') { Write-Error 'simulated emitted error' }
+  if ($env:RUNNER_TEST_MODE -eq 'handled-error') {
+    try { Write-Error 'simulated internally handled error' -ErrorAction Stop } catch {}
+  }
+  if ($env:RUNNER_TEST_MODE -in @('result','invalid-counts','emitted-error','handled-error')) {
     $name = if ($strictAssessment) { 'assessment.html' } else { 'report.html' }
     Set-Content -LiteralPath (Join-Path $tempRoot $name) -Value '<html>security finding</html>'
     if ($strictAssessment) {
@@ -57,6 +61,9 @@ function Get-PlainToken { 'test-token' }
 function Compress-GzipFile { param($InputPath, $OutputPath) }
 function Set-BlobContent {
   param($AccountName, $Container, $BlobName, $SourcePath, $StorageToken, $ContentType, $AccessTier, $ContentEncoding)
+  if ($Container -eq 'archive') {
+    Set-Content -LiteralPath (Join-Path $tempRoot 'archive-attempted') -Value 'yes'
+  }
   if ($BlobName -eq 'latest.html') {
     Set-Content -LiteralPath (Join-Path $tempRoot 'latest-attempted') -Value 'yes'
     if ($env:RUNNER_TEST_FAIL_UPLOAD -eq '1') { throw 'simulated upload failure' }
@@ -114,6 +121,33 @@ function Set-BlobContent {
     $LASTEXITCODE | Should -Be 0
     @($output) -join "`n" | Should -Match 'RUNNER_SUCCESS'
     Get-Content -LiteralPath (Join-Path $env:RUNNER_TEST_TEMP_ROOT $(if ($StrictAssessment) { 'assessment.html' } else { 'report.html' })) -Raw | Should -Match 'security finding'
+  }
+
+  It 'rejects an emitted error with valid evidence before either upload' {
+    $env:RUNNER_TEST_TEMP_ROOT = Join-Path $TestDrive 'emitted-error'
+    $env:RUNNER_TEST_MODE = 'emitted-error'
+    $env:RUNNER_TEST_STORAGE = 'fixture'
+    $env:RUNNER_TEST_FAIL_UPLOAD = '0'
+    New-Item -ItemType Directory -Path $env:RUNNER_TEST_TEMP_ROOT | Out-Null
+    $output = & pwsh -NoProfile -File $harnessPath 2>&1
+    $exitCode = $LASTEXITCODE
+    Test-Path -LiteralPath (Join-Path $env:RUNNER_TEST_TEMP_ROOT 'assessment.html') | Should -BeTrue
+    Get-ChildItem -LiteralPath $env:RUNNER_TEST_TEMP_ROOT -Name -Filter '*-attempted' | Should -BeNullOrEmpty
+    $exitCode | Should -Be 1
+    @($output) -join "`n" | Should -Match 'assessment.invocationErrors'
+  }
+
+  It 'uploads both reports for a genuine finding with an internally handled error' {
+    $env:RUNNER_TEST_TEMP_ROOT = Join-Path $TestDrive 'handled-error'
+    $env:RUNNER_TEST_MODE = 'handled-error'
+    $env:RUNNER_TEST_STORAGE = 'fixture'
+    $env:RUNNER_TEST_FAIL_UPLOAD = '0'
+    New-Item -ItemType Directory -Path $env:RUNNER_TEST_TEMP_ROOT | Out-Null
+    $output = & pwsh -NoProfile -File $harnessPath 2>&1
+    $LASTEXITCODE | Should -Be 0
+    @($output) -join "`n" | Should -Match 'RUNNER_SUCCESS'
+    Test-Path -LiteralPath (Join-Path $env:RUNNER_TEST_TEMP_ROOT 'archive-attempted') | Should -BeTrue
+    Test-Path -LiteralPath (Join-Path $env:RUNNER_TEST_TEMP_ROOT 'latest-attempted') | Should -BeTrue
   }
 
   It 'exits nonzero when publishing the latest report fails' {
