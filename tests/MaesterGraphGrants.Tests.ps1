@@ -4,6 +4,8 @@ BeforeDiscovery {
     $targetName = "$_/scripts/vendor/Azd.MaesterHooks/Grant-MaesterGraphPermissions.ps1"
     @{ hooksRoot = Split-Path (Join-Path $repoRoot $targetName) -Parent; targetName = $targetName }
   })
+  $targetName = 'shared/scripts/Grant-MaesterGraphPermissions.ps1'
+  $grantTargets += @{ hooksRoot = Split-Path (Join-Path $repoRoot $targetName) -Parent; targetName = $targetName }
 }
 
 Describe 'Tenant-bound Maester Graph permission grants: <targetName>' -ForEach $grantTargets {
