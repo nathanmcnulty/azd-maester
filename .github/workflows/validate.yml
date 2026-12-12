@@ -31,11 +31,27 @@ jobs:
         run: |
           # Select the pinned version even if the runner has another version installed.
           Import-Module Pester -RequiredVersion 6.2.0 -ErrorAction Stop
-          $result = Invoke-Pester -Path ./tests,./automation-account/tests,./container-app-job/tests,./function-app/tests,./azure-devops/tests -CI -PassThru
+          $testSuites = @(
+            './tests'
+            './automation-account/tests'
+            './container-app-job/tests'
+            './function-app/tests'
+            './azure-devops/tests'
+          )
+          $result = Invoke-Pester -Path $testSuites -CI -PassThru
           if ($result.Result -ne 'Passed' -or $result.PassedCount -le 0 -or
               $result.FailedCount -ne 0 -or $result.SkippedCount -ne 0 -or
               $result.InconclusiveCount -ne 0 -or $result.NotRunCount -ne 0) {
             throw 'Every registered Pester test must pass, and at least one test must run.'
+          }
+          foreach ($suite in $testSuites) {
+            $prefix = (Get-Item -LiteralPath $suite -ErrorAction Stop).FullName + [IO.Path]::DirectorySeparatorChar
+            $passingContainer = $result.Containers | Where-Object {
+              $_.PassedCount -gt 0 -and $_.Item.FullName.StartsWith($prefix, [StringComparison]::Ordinal)
+            } | Select-Object -First 1
+            if (-not $passingContainer) {
+              throw "No passing Pester tests ran in $suite."
+            }
           }
       - name: Compile all four solution templates
         run: |
