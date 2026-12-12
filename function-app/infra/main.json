@@ -5,7 +5,7 @@
     "_generator": {
       "name": "bicep",
       "version": "0.46.1.21595",
-      "templateHash": "10969028926661021508"
+      "templateHash": "10965902656175527479"
     }
   },
   "parameters": {
@@ -206,6 +206,17 @@
       "type": "Microsoft.Storage/storageAccounts/blobServices/containers",
       "apiVersion": "2023-05-01",
       "name": "[format('{0}/{1}/{2}', variables('storageAccountName'), 'default', 'latest')]",
+      "properties": {
+        "publicAccess": "None"
+      },
+      "dependsOn": [
+        "[resourceId('Microsoft.Storage/storageAccounts/blobServices', variables('storageAccountName'), 'default')]"
+      ]
+    },
+    {
+      "type": "Microsoft.Storage/storageAccounts/blobServices/containers",
+      "apiVersion": "2023-05-01",
+      "name": "[format('{0}/{1}/{2}', variables('storageAccountName'), 'default', 'validation')]",
       "properties": {
         "publicAccess": "None"
       },
@@ -640,6 +651,22 @@
     "webAppName": {
       "type": "string",
       "value": "[if(variables('includeWebApp'), reference(resourceId('Microsoft.Resources/deployments', 'maester-report-webapp'), '2025-04-01').outputs.webAppName.value, '')]"
+    },
+    "FUNCTION_APP_NAME": {
+      "type": "string",
+      "value": "[variables('functionAppName')]"
+    },
+    "STORAGE_ACCOUNT_NAME": {
+      "type": "string",
+      "value": "[variables('storageAccountName')]"
+    },
+    "WEB_APP_NAME": {
+      "type": "string",
+      "value": "[if(variables('includeWebApp'), reference(resourceId('Microsoft.Resources/deployments', 'maester-report-webapp'), '2025-04-01').outputs.webAppName.value, '')]"
+    },
+    "WEB_APP_ENABLED": {
+      "type": "string",
+      "value": "[if(variables('includeWebApp'), 'true', 'false')]"
     },
     "webAppDefaultHostName": {
       "type": "string",
