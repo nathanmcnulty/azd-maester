@@ -26,6 +26,12 @@ The standalone templates vendor shared hooks, permissions and the optional
 report web app from [`azd-reference`](https://github.com/nathanmcnulty/azd-reference).
 Each host records exact component revisions and hashes in `azd-components.lock.json`.
 
+The [legacy permission inventory](azd-permissions.json) covers Azure roles
+assigned by the retained templates. Defaults apply within each selected host.
+Report Web App publication and registry pull are conditional. The retained Azure
+DevOps template leaves the report publisher unassigned. Use each standalone
+host's manifest for its current permission evidence.
+
 Route future host defects and implementation work to the corresponding
 standalone repository and its `docs/backlog.json`. This catalog backlog tracks
 only remaining catalog/migration work and defects in the retained legacy copy.
