@@ -53,19 +53,25 @@ jobs:
               throw "No passing Pester tests ran in $suite."
             }
           }
-      - name: Compile all four solution templates
+      - name: Compile solution templates and verify Function ARM parity
+        shell: bash
         run: |
-          az bicep install --version v0.46.1
-          if ($LASTEXITCODE -ne 0) { throw 'Could not install the pinned Bicep CLI.' }
-          foreach ($file in @(
-            'automation-account/infra/main.bicep',
-            'container-app-job/infra/main.bicep',
-            'function-app/infra/main.bicep',
-            'azure-devops/infra/main.bicep'
-          )) {
-            az bicep build --file $file --stdout | Out-Null
-            if ($LASTEXITCODE -ne 0) { throw "Bicep build failed: $file" }
-          }
+          set -euo pipefail
+          scratch="$(mktemp -d)"
+          trap 'rm -rf -- "$scratch"' EXIT
+          bicep="$scratch/bicep"
+          curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' --retry 3 \
+            --output "$bicep" https://github.com/Azure/bicep/releases/download/v0.46.1/bicep-linux-x64
+          printf '%s  %s\n' '3e011d629ea4311b7a7dd8f0040ab2b1a072ea4ff5d02cb75e0e55a9a6703fb9' "$bicep" | sha256sum --check
+          chmod +x "$bicep"
+          export TMPDIR="$scratch" DOTNET_BUNDLE_EXTRACT_BASE_DIR="$scratch/dotnet"
+          for solution in automation-account container-app-job function-app azure-devops; do
+            "$bicep" build "$solution/infra/main.bicep" --no-restore --outfile "$scratch/$solution.json"
+          done
+          if ! cmp -s function-app/infra/main.json "$scratch/function-app.json"; then
+            printf '%s\n' 'Regenerate function-app/infra/main.json from its Bicep source with Bicep v0.46.1.' >&2
+            exit 1
+          fi
       - name: Parse PowerShell
         run: |
           $errors = @()
