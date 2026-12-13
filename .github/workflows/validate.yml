@@ -24,7 +24,18 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Test release report offline
         shell: bash
-        run: PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s tests -p test_maester_release_report.py
+        run: |
+          python3 -B - <<'PYTHON'
+          import sys
+          import unittest
+
+          suite = unittest.defaultTestLoader.discover("tests", pattern="test_maester_release_report.py")
+          if not suite.countTestCases():
+              sys.exit("No release-report tests were discovered.")
+          result = unittest.TextTestRunner().run(suite)
+          if not result.wasSuccessful() or not result.testsRun or result.skipped or result.expectedFailures:
+              sys.exit("Every release-report test must run and pass.")
+          PYTHON
       - name: Install test dependencies
         run: Install-Module Pester -RequiredVersion 6.2.0 -Scope CurrentUser -Force
       - name: Run repository tests
