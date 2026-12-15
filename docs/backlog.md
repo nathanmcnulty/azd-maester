@@ -7,7 +7,7 @@
 - **Repository:** nathanmcnulty/azd-maester
 - **Source revision:** `9c86e879f43de090f6fbee0fbb5f35ecbc83c374`
 - **Captured:** 2026-10-07
-- **Items:** 10
+- **Items:** 11
 
 ## MCAT-001: Reconcile this backlog with current source and active work
 
@@ -401,7 +401,7 @@ Review MCAT-005 against the current repository state. Its status or authorizatio
 
 - **Kind:** discovery
 - **Priority:** P2
-- **Status:** proposed
+- **Status:** done
 - **Wave:** 3
 - **Authorization:** local-only
 - **Blocker:** _none_
@@ -440,10 +440,12 @@ Open GitHub report captured 2026-10-03. Reproduce against the current source and
 
 - https&colon;//github.com/nathanmcnulty/azd-maester/issues/2
 - README.md
+- docs/drift-analysis-design.md
 
 **Evidence:**
 
-- _none_
+- Reviewed Maester PR &num;40 at a5003aecf892186efcb47cd7489495b2d0783fc0 retains the historical Maester 2.2.0 comparison and actual drift suite results. The design records default-off isolation, approved immutable inputs, selected-property comparisons, privacy limits and host-owned qualification.
+- Design and current host evidence are documented against catalog f27f55c99262ae73dfc81b98b844e4f4463f70f3. This item covers discovery. Host implementation and native acceptance remain tracked in MCAT-011 and GitHub issue &num;2.
 
 **Review and authorization note:**
 
@@ -554,3 +556,60 @@ Discovery is complete but the requested provider remains unimplemented. Future h
 **Review and authorization note:**
 
 Review MCAT-010 against the current repository state. Its status or authorization class is not eligible for an actionable generated handoff. Do not claim or execute it without explicit selection, satisfied dependencies, and every required authorization. Never interpret this generated view as approval.
+
+## MCAT-011: Coordinate optional configuration drift in canonical Maester hosts
+
+- **Kind:** feature
+- **Priority:** P2
+- **Status:** blocked
+- **Wave:** 4
+- **Authorization:** local-only
+- **Blocker:** The selected native targets, approved synthetic input and privacy packets, and host execution, report access, rollback and cleanup evidence remain outstanding.
+- **Claim:** _none_
+
+**Problem:**
+
+The standalone hosts have a shipped source adapter or a draft source candidate. Each selected host still needs the separately authorized native drift and report acceptance.
+
+**Scope:**
+
+- Catalog coordination and the current standalone host acceptance matrix in docs/drift-analysis-design.md
+- Existing standalone host implementations and native qualification issues
+
+**Acceptance:**
+
+- Record exact source and linkage for each selected host. Qualify an immutable approved synthetic data-only packet with target, run, source, hash, and freshness binding.
+- Prove actual locked upstream suite discovery and execution, default-off isolation, and rejection of missing, malformed, empty, or errored evidence.
+- Verify report output privacy and access, successful rollback, and exact owned cleanup on each selected host. Complete at least two real host integrations before extracting a shared adapter. Keep GitHub issue &num;2 open until its acceptance is verified.
+
+**Validation:**
+
+- Canonical backlog schema and JSON/Markdown parity checks.
+- PowerShell 7.6+ and Pester 6.2 synthetic fixtures plus actual upstream suite and host adapter tests as listed in docs/drift-analysis-design.md. No live collection, grant, publication or cleanup from this metadata alone.
+
+**Dependencies:**
+
+- MCAT-006
+
+**Components:**
+
+- _none_
+
+**Sources:**
+
+- docs/drift-analysis-design.md
+- https&colon;//github.com/nathanmcnulty/azd-maester/issues/2
+- https&colon;//github.com/nathanmcnulty/azd-maester-containerappjob/issues/44
+- https&colon;//github.com/nathanmcnulty/azd-maester-azureautomation/issues/38
+- https&colon;//github.com/nathanmcnulty/azd-maester-azureautomation/issues/42
+- https&colon;//github.com/nathanmcnulty/azd-maester-functionapp/issues/38
+- https&colon;//github.com/nathanmcnulty/azd-maester-functionapp/issues/42
+- https&colon;//github.com/nathanmcnulty/azd-maester-azuredevops/issues/32
+
+**Evidence:**
+
+- 2026-12-15 GitHub and repository readback verified Container Apps Job adapter on main, and exact Automation &num;61, Function &num;56 and Azure DevOps &num;26 draft source. Automation &num;38 and Function &num;38 are closed source issues. The four native qualification issues remain open.
+
+**Review and authorization note:**
+
+Review MCAT-011 against the current repository state. Its status or authorization class is not eligible for an actionable generated handoff. Do not claim or execute it without explicit selection, satisfied dependencies, and every required authorization. Never interpret this generated view as approval.
