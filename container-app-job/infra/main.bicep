@@ -12,8 +12,7 @@ param location string = resourceGroup().location
 @description('Environment name from azd')
 param environmentName string = 'dev'
 
-@description('Container image to use for the Maester job')
-param imageName string = 'mcr.microsoft.com/powershell:lts-mariner-2.0@sha256:77d815b197b36e1f9fa454effa4edd405ce793ad5c16e57489316b9637879951'
+var bootstrapImage = 'mcr.microsoft.com/azure-powershell@sha256:3459545c448b8ae639370b3cf46e1816a3d68a045e45b96ba25e46e8de815581'
 
 @description('Optional user-assigned managed identity resource id')
 param userAssignedIdentityResourceId string = ''
@@ -96,7 +95,10 @@ var containerAppJobName = 'caj-maester-${toLower(environmentName)}'
 var resourceSuffix = toLower(uniqueString(resourceGroup().id, environmentName))
 var storageAccountName = 'stmaester${resourceSuffix}'
 var acrName = 'crmaester${resourceSuffix}'
-var fileShareName = 'scripts'
+var storageBlobDataReaderRoleId = subscriptionResourceId(
+  'Microsoft.Authorization/roleDefinitions',
+  '2a2b9908-6ea1-4ae2-8e65-a410df84e7d1'
+)
 var storageBlobDataContributorRoleId = subscriptionResourceId(
   'Microsoft.Authorization/roleDefinitions',
   'ba92f5b4-2d11-453d-a403-e96b0029c9fe'
@@ -118,7 +120,7 @@ var defaultTags = {
 var resourceTags = union(defaultTags, customTags)
 
 // ──────────────────────────────────────────────
-// Storage Account (Azure Files for script mount + Blob for reports)
+// Storage Account (private runtime bundles and reports)
 // ──────────────────────────────────────────────
 
 resource storageAccount 'Microsoft.Storage/storageAccounts@2023-05-01' = {
@@ -133,22 +135,9 @@ resource storageAccount 'Microsoft.Storage/storageAccounts@2023-05-01' = {
     minimumTlsVersion: 'TLS1_2'
     supportsHttpsTrafficOnly: true
     allowBlobPublicAccess: false
-    allowSharedKeyAccess: true // Required for Azure Files volume mount in Container App Environment
+    allowSharedKeyAccess: false
     defaultToOAuthAuthentication: true
     accessTier: 'Hot'
-  }
-}
-
-resource fileService 'Microsoft.Storage/storageAccounts/fileServices@2023-05-01' = {
-  name: 'default'
-  parent: storageAccount
-}
-
-resource fileShare 'Microsoft.Storage/storageAccounts/fileServices/shares@2023-05-01' = {
-  name: fileShareName
-  parent: fileService
-  properties: {
-    shareQuota: 1
   }
 }
 
@@ -162,6 +151,14 @@ resource blobService 'Microsoft.Storage/storageAccounts/blobServices@2023-05-01'
       allowPermanentDelete: true
     }
     isVersioningEnabled: false
+  }
+}
+
+resource containerRuntime 'Microsoft.Storage/storageAccounts/blobServices/containers@2023-05-01' = {
+  name: 'runtime'
+  parent: blobService
+  properties: {
+    publicAccess: 'None'
   }
 }
 
@@ -230,19 +227,6 @@ resource managedEnvironment 'Microsoft.App/managedEnvironments@2024-03-01' = {
   }
 }
 
-resource managedEnvironmentStorage 'Microsoft.App/managedEnvironments/storages@2024-03-01' = {
-  name: 'scriptstorage'
-  parent: managedEnvironment
-  properties: {
-    azureFile: {
-      accountName: storageAccount.name
-      accountKey: storageAccount.listKeys().keys[0].value
-      shareName: fileShare.name
-      accessMode: 'ReadOnly'
-    }
-  }
-}
-
 resource containerAppJob 'Microsoft.App/jobs@2024-03-01' = {
   name: containerAppJobName
   location: location
@@ -277,13 +261,41 @@ resource containerAppJob 'Microsoft.App/jobs@2024-03-01' = {
       containers: [
         {
           name: 'maester'
-          image: imageName
-          command: [
-            'pwsh'
-            '-File'
-            '/mnt/scripts/Invoke-MaesterContainerJob.ps1'
+          image: bootstrapImage
+          command: includeACR ? [
+            '/bin/sh'
+            '/opt/maester/Start-MaesterContainerJob.sh'
+            'acr'
+          ] : [
+            '/bin/sh'
+            '-c'
+            loadTextContent('../scripts/Start-MaesterRuntimeBootstrap.sh')
           ]
           env: [
+            {
+              name: 'MAESTER_RUNTIME_BOOTSTRAP'
+              value: includeACR ? '' : base64(loadTextContent('../scripts/Get-MaesterRuntimeBundle.ps1'))
+            }
+            {
+              name: 'MAESTER_RUNTIME_PACKAGE_LOCK'
+              value: includeACR ? '' : base64(loadTextContent('../runtime-packages.lock.json'))
+            }
+            {
+              name: 'MAESTER_RUNTIME_STORAGE_ACCOUNT'
+              value: storageAccount.name
+            }
+            {
+              name: 'MAESTER_RUNTIME_BLOB_NAME'
+              value: ''
+            }
+            {
+              name: 'MAESTER_RUNTIME_SHA256'
+              value: ''
+            }
+            {
+              name: 'MAESTER_RUNTIME_SIZE'
+              value: ''
+            }
             {
               name: 'STORAGE_ACCOUNT_NAME'
               value: storageAccount.name
@@ -317,19 +329,6 @@ resource containerAppJob 'Microsoft.App/jobs@2024-03-01' = {
             cpu: json('1.0')
             memory: '2Gi'
           }
-          volumeMounts: [
-            {
-              volumeName: 'scripts'
-              mountPath: '/mnt/scripts'
-            }
-          ]
-        }
-      ]
-      volumes: [
-        {
-          name: 'scripts'
-          storageType: 'AzureFile'
-          storageName: managedEnvironmentStorage.name
         }
       ]
     }
@@ -366,9 +365,29 @@ resource acrPullRole 'Microsoft.Authorization/roleAssignments@2022-04-01' = if (
 // Role Assignments
 // ──────────────────────────────────────────────
 
-resource jobStorageBlobContributor 'Microsoft.Authorization/roleAssignments@2022-04-01' = {
-  name: guid(storageAccount.id, containerAppJob.id, 'StorageBlobDataContributor')
-  scope: storageAccount
+resource jobRuntimeReader 'Microsoft.Authorization/roleAssignments@2022-04-01' = if (!includeACR) {
+  name: guid(containerRuntime.id, containerAppJob.id, 'StorageBlobDataReader')
+  scope: containerRuntime
+  properties: {
+    roleDefinitionId: storageBlobDataReaderRoleId
+    principalId: containerAppJob.identity.principalId
+    principalType: 'ServicePrincipal'
+  }
+}
+
+resource jobArchiveContributor 'Microsoft.Authorization/roleAssignments@2022-04-01' = {
+  name: guid(containerArchive.id, containerAppJob.id, 'StorageBlobDataContributor')
+  scope: containerArchive
+  properties: {
+    roleDefinitionId: storageBlobDataContributorRoleId
+    principalId: containerAppJob.identity.principalId
+    principalType: 'ServicePrincipal'
+  }
+}
+
+resource jobLatestContributor 'Microsoft.Authorization/roleAssignments@2022-04-01' = {
+  name: guid(containerLatest.id, containerAppJob.id, 'StorageBlobDataContributor')
+  scope: containerLatest
   properties: {
     roleDefinitionId: storageBlobDataContributorRoleId
     principalId: containerAppJob.identity.principalId
