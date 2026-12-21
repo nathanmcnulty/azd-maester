@@ -19,7 +19,7 @@
       "evidence": [
         {
           "path": "automation-account/infra/main.bicep",
-          "sha256": "4dc4bfeffb403b5beb7143021ab392486307f39fed577fa384696f9726b6ebce",
+          "sha256": "34344107d1b76123618d68014ecebf9c351b428d01c51e1f083bba742e768926",
           "documentationUrl": "https://learn.microsoft.com/azure/role-based-access-control/built-in-roles/storage"
         }
       ]
@@ -38,7 +38,7 @@
       "evidence": [
         {
           "path": "automation-account/infra/main.bicep",
-          "sha256": "4dc4bfeffb403b5beb7143021ab392486307f39fed577fa384696f9726b6ebce"
+          "sha256": "34344107d1b76123618d68014ecebf9c351b428d01c51e1f083bba742e768926"
         },
         {
           "path": "automation-account/infra/vendor/Azd.MaesterReportWebApp/maester-report-webapp.bicep",
@@ -103,7 +103,7 @@
       "evidence": [
         {
           "path": "function-app/infra/main.bicep",
-          "sha256": "e2c80854714545dcfa31f115e9c71fbf088be899031b9b8005bc74563f309570",
+          "sha256": "eee6d12686c2a85141d5b2fc31d629bee8d97b6b94cb2d56f20fa8e0396f71de",
           "documentationUrl": "https://learn.microsoft.com/azure/role-based-access-control/built-in-roles/storage"
         }
       ]
@@ -122,7 +122,7 @@
       "evidence": [
         {
           "path": "function-app/infra/main.bicep",
-          "sha256": "e2c80854714545dcfa31f115e9c71fbf088be899031b9b8005bc74563f309570"
+          "sha256": "eee6d12686c2a85141d5b2fc31d629bee8d97b6b94cb2d56f20fa8e0396f71de"
         },
         {
           "path": "function-app/infra/vendor/Azd.MaesterReportWebApp/maester-report-webapp.bicep",
