@@ -156,8 +156,9 @@ Describe 'Approved drift run boundary' {
     It 'keeps scheduled pipeline publication on the ordinary workspace boundary' {
         $pipeline = Get-Content (Join-Path $PSScriptRoot '../pipelines/template-maester.yml') -Raw
         $pipeline | Should -Not -Match 'EnableApprovedDrift|DriftInputRoot|approved-drift'
-        $pipeline | Should -Match ([regex]::Escape('$(System.DefaultWorkingDirectory)/test-results'))
-        $pipeline | Should -Match "testResultsFiles: '\*\*/test-results\.xml'"
+        $pipeline | Should -Match ([regex]::Escape('$(MaesterExecution.AssessmentDirectory)'))
+        $pipeline | Should -Match "testResultsFiles: 'test-results\.xml'"
+        $pipeline | Should -Match ([regex]::Escape("eq(variables['MaesterExecution.AssessmentReady'], 'true')"))
         $source | Should -Match '\$outputFolder = \$approvedDriftRun\.OutputParent'
         $source | Should -Not -Match 'Copy-Item[^\r\n]+approved-drift'
     }
