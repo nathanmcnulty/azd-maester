@@ -211,7 +211,7 @@
       "path": "azure-devops/scripts/Maester-AdoBootstrap.psm1",
       "sourceRepository": "nathanmcnulty/azd-maester-azuredevops",
       "sourceCommit": "ad904219e256e34fc5a809e6f337923f15670da2",
-      "sha256": "D12CC5597EDA3ACC37446074FBDCBB4B1EAD901FEF3E40BCF5903C507A56F877",
+      "sha256": "28D74FDAF7F02920FEB02200720CB2ADE461A88B166772020519D433A476C3F9",
       "sourceSha256": "4D1B048A712BEBDECB417363278D2784F607628D8ECE4895574B46F4532EBB6B",
       "sourceMatch": false,
       "legacyReason": "Retained bootstrap and REST publication bind exact project, repository and definition; pipeline grants target only the owned definition and verify unrelated grants."
@@ -249,7 +249,7 @@
       "path": "azure-devops/scripts/Setup-PostDeploy.ps1",
       "sourceRepository": "nathanmcnulty/azd-maester-azuredevops",
       "sourceCommit": "ad904219e256e34fc5a809e6f337923f15670da2",
-      "sha256": "475E42284544CFEF8A8A8A6849D36FEA909019C014C5348C51415EF6DDCD6E9A",
+      "sha256": "3271E6B6B11E8F0538297640042BD808918C8C73F1D1E72235E9E111E80C0315",
       "sourceSha256": "1D6C23B4A06D2D99D721B720F2DC60FA6F8BC7E253474D8256E5FB836DD232D6",
       "sourceMatch": false,
       "legacyReason": "Retained staged approval flow verifies branch and definition, records the exact creation receipt, and grants access only to the proven owned definition.",
@@ -507,10 +507,10 @@
     {
       "path": "azure-devops/scripts/vendor/Azd.MaesterHooks/Maester-AdoPreDownCleanup.psm1",
       "sourceRepository": "nathanmcnulty/azd-reference",
-      "sourceCommit": "5492cfd1818ef07ebc8fdd842992d489a3b0c155",
+      "sourceCommit": "2d0fc47da90244ab194bd057018bb86dd4fb477a",
       "sourcePath": "components/powershell/maester-azd-hooks/Maester-PreDownCleanup.psm1",
-      "sha256": "0CE6040C66FF35E37D044573FD931CB1545A65C1EC9D1BB0F7D46FE8805883E2",
-      "sourceSha256": "0CE6040C66FF35E37D044573FD931CB1545A65C1EC9D1BB0F7D46FE8805883E2",
+      "sha256": "84FE52EE0DFDAC45623749C589EFC17D4F2105B642A63BB66D1FBA53A4E16599",
+      "sourceSha256": "84FE52EE0DFDAC45623749C589EFC17D4F2105B642A63BB66D1FBA53A4E16599",
       "sourceMatch": true
     },
     {

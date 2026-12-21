@@ -470,7 +470,8 @@ function Write-MaesterPipelineDeleteCheckpoint {
 function Remove-MaesterOwnedAdoPipeline {
   param([hashtable]$Values, [string]$SubscriptionId)
 
-  if ($Values['AZDO_PIPELINE_CREATED'] -isnot [string] -or $Values['AZDO_PIPELINE_CREATED'] -cne 'true') {
+  if ($Values['AZDO_PIPELINE_CREATED'] -isnot [string] -or
+      -not [string]::Equals($Values['AZDO_PIPELINE_CREATED'], 'true', [StringComparison]::Ordinal)) {
     if ($Values['AZDO_PIPELINE_ID'] -or $Values['AZDO_PIPELINE_NAME']) {
       Write-Warning 'Preserving the Azure DevOps pipeline because this environment has no exact creation receipt.'
     }
@@ -492,7 +493,7 @@ function Remove-MaesterOwnedAdoPipeline {
   $parsedPipeline = 0
   $parsedRevision = 0
   if ($environmentName -cnotmatch '\A[A-Za-z0-9][A-Za-z0-9_-]{0,63}\z' -or
-      ($env:AZURE_ENV_NAME -and $env:AZURE_ENV_NAME -cne $environmentName) -or
+      ($env:AZURE_ENV_NAME -and -not [string]::Equals($env:AZURE_ENV_NAME, $environmentName, [StringComparison]::Ordinal)) -or
       $organization -cnotmatch '\A[A-Za-z0-9][A-Za-z0-9_-]{0,63}\z' -or -not $project -or
       -not [guid]::TryParseExact($SubscriptionId, 'D', [ref]$parsedSubscription) -or $parsedSubscription -eq [guid]::Empty -or
       -not [guid]::TryParseExact($projectId, 'D', [ref]$parsedProject) -or $parsedProject -eq [guid]::Empty -or
@@ -534,16 +535,17 @@ function Remove-MaesterOwnedAdoPipeline {
         throw 'The Azure DevOps pipeline deletion checkpoint is invalid.'
       }
       $state = [IO.File]::ReadAllText($checkpoint)
-      if ($state -ceq $pending) {
+      if ([string]::Equals($state, $pending, [StringComparison]::Ordinal)) {
         throw 'Pipeline DELETE was started without a durable acknowledgement. Reconcile the exact definition before retrying; an apparent absence is insufficient.'
       }
-      if ($state -cnotin $acknowledged) {
+      if (-not $acknowledged.Contains($state)) {
         throw 'The Azure DevOps pipeline deletion checkpoint does not match this creation receipt.'
       }
     }
 
     $projectResponse = Invoke-AdoRest -SubscriptionId $SubscriptionId -Method GET -Uri "$organizationUri/_apis/projects/${projectPath}?api-version=7.1" -ExactResponse
-    if ($projectResponse.Value.id -isnot [string] -or $projectResponse.Value.id -ine $projectId) {
+    if ($projectResponse.Value.id -isnot [string] -or
+        -not [string]::Equals($projectResponse.Value.id, $projectId, [StringComparison]::OrdinalIgnoreCase)) {
       throw 'The Azure DevOps project no longer matches the pipeline creation receipt.'
     }
 
@@ -558,12 +560,12 @@ function Remove-MaesterOwnedAdoPipeline {
 
     $definition = $definitionResponse.Value
     $definitionYaml = $definition.process.yamlFilename
-    if ($definitionYaml -is [string] -and -not $definitionYaml.StartsWith('/')) { $definitionYaml = '/' + $definitionYaml }
+    if ($definitionYaml -is [string] -and -not $definitionYaml.StartsWith('/', [StringComparison]::Ordinal)) { $definitionYaml = '/' + $definitionYaml }
     if (($definition.id -isnot [int] -and $definition.id -isnot [long]) -or $definition.id -ne $parsedPipeline -or
-        $definition.project.id -isnot [string] -or $definition.project.id -ine $projectId -or
-        $definition.repository.id -isnot [string] -or $definition.repository.id -ine $repositoryId -or
-        $definitionYaml -isnot [string] -or $definitionYaml -cne $yamlPath -or
-        $definition.repository.defaultBranch -isnot [string] -or $definition.repository.defaultBranch -cne $branch -or
+        $definition.project.id -isnot [string] -or -not [string]::Equals($definition.project.id, $projectId, [StringComparison]::OrdinalIgnoreCase) -or
+        $definition.repository.id -isnot [string] -or -not [string]::Equals($definition.repository.id, $repositoryId, [StringComparison]::OrdinalIgnoreCase) -or
+        $definitionYaml -isnot [string] -or -not [string]::Equals($definitionYaml, $yamlPath, [StringComparison]::Ordinal) -or
+        $definition.repository.defaultBranch -isnot [string] -or -not [string]::Equals($definition.repository.defaultBranch, $branch, [StringComparison]::Ordinal) -or
         ($definition.revision -isnot [int] -and $definition.revision -isnot [long]) -or $definition.revision -ne $parsedRevision) {
       throw 'The Azure DevOps definition ID, project, repository, YAML path, branch, or revision no longer matches the pipeline creation receipt.'
     }

@@ -13,6 +13,7 @@ function Assert-MaesterAzdSelectedEnvironment { $global:AdoPublication.Values.Cl
 function Assert-MaesterAzdTarget { $global:AdoPublication.Values.Clone() }
 function Set-MaesterAzdValue {
   param($EnvironmentName,$ProjectRoot,$Name,$Value)
+  if ($Name -eq $global:AdoPublication.FailReceipt) { throw 'Synthetic receipt write failed.' }
   $global:AdoPublication.Values[$Name] = $Value
   $global:AdoPublication.ReceiptWrites.Add([pscustomobject]@{ Name=$Name; Value=$Value })
 }
@@ -109,7 +110,7 @@ Describe 'Retained postprovision publication caller' {
         endpoint=@{resource=@{id=$endpoint;type='endpoint'};allPipelines=@{authorized=$false};pipelines=@(@{id=31;authorized=$true})}
         repository=@{resource=@{id="$project.$repo";type='repository'};allPipelines=@{authorized=$false};pipelines=@(@{id=31;authorized=$true})}
       }
-      Commit=''; Published=@{}; Definition=$null; ForeignBranch=$false
+      Commit=''; Published=@{}; Definition=$null; ForeignBranch=$false; FailReceipt=''
       NewDefinition=@{id=9;name='pipeline';revision=1;project=@{id=$project};process=@{yamlFilename='/azure-pipelines.yml'};
         repository=@{id=$repo;defaultBranch='refs/heads/main'}}
     }
@@ -123,6 +124,20 @@ Describe 'Retained postprovision publication caller' {
     $global:AdoPublication.ForeignBranch = $true
     { & $setup -EnvironmentName fixture -PublishPipeline } | Should -Throw '*non-empty repository*'
     $global:AdoPublication.Writes.Count | Should -Be 0
+  }
+
+  It 'rejects a provider <Field> which equals the approved value only linguistically' -ForEach @(
+    @{ Field = 'branch'; Value = "refs/heads/ma$([char]0xAD)in" }
+    @{ Field = 'YAML path'; Value = "/azure-pipe$([char]0xAD)lines.yml" }
+  ) {
+    $s = $global:AdoPublication
+    $s.Commit = 'b' * 40
+    $s.Definition = $s.NewDefinition
+    foreach ($inventory in $s.Permissions.Values) { $inventory.pipelines += @{id=9;authorized=$true} }
+    if ($Field -eq 'branch') { $s.Definition.repository.defaultBranch = $Value }
+    else { $s.Definition.process.yamlFilename = $Value }
+    { & $setup -EnvironmentName fixture -PublishPipeline } | Should -Throw '*does not match the exact selected*'
+    $s.Writes.Count | Should -Be 0
   }
 
   It 'rejects a reused definition without preexisting access before any publication' {
@@ -152,6 +167,18 @@ Describe 'Retained postprovision publication caller' {
     $s.Writes.Count | Should -Be 0
     $s.Values.AZDO_PIPELINE_CREATED | Should -BeExactly 'true'
   }
+  It 'leaves a new definition unclaimed if saving its creation receipt fails' {
+    $s = $global:AdoPublication
+    $s.FailReceipt = 'AZDO_PIPELINE_REVISION'
+    $plan = & $setup -EnvironmentName fixture -PublishPipeline
+    { & $setup -EnvironmentName fixture -ApplyPublication -ApprovedPublicationPlanHash $plan.planHash } |
+      Should -Throw '*Synthetic receipt write failed*'
+    $s.Definition.id | Should -Be 9
+    $s.Values.AZDO_PIPELINE_CREATED | Should -BeExactly 'false'
+    @($s.ReceiptWrites | Where-Object { $_.Name -ceq 'AZDO_PIPELINE_CREATED' -and $_.Value -ceq 'true' }).Count | Should -Be 0
+    @($s.Writes | Where-Object Method -eq 'PATCH').Count | Should -Be 0
+  }
+
   It 'publishes a seeded repo on its exact parent and preserves the unrelated content and grants' {
     $s = $global:AdoPublication
     $s.Commit = 'b' * 40

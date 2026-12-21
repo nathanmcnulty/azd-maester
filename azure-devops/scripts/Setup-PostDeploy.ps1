@@ -392,11 +392,12 @@ function Get-PipelineCreationBinding {
 
 function Test-PipelineCreationReceipt {
   param($Pipeline)
-  if ($deploymentValues['AZDO_PIPELINE_CREATED'] -cne 'true') { return $false }
+  if ($deploymentValues['AZDO_PIPELINE_CREATED'] -isnot [string] -or
+      -not [string]::Equals($deploymentValues['AZDO_PIPELINE_CREATED'], 'true', [StringComparison]::Ordinal)) { return $false }
   if (-not $Pipeline) { throw 'The recorded owned pipeline is missing. Reconcile its creation receipt before publishing.' }
   $binding = Get-PipelineCreationBinding $Pipeline
   foreach ($key in $binding.Keys) {
-    if ([string]$deploymentValues[$key] -cne [string]$binding[$key]) {
+    if (-not [string]::Equals([string]$deploymentValues[$key], [string]$binding[$key], [StringComparison]::Ordinal)) {
       throw 'The selected definition differs from the owned pipeline creation receipt.'
     }
   }

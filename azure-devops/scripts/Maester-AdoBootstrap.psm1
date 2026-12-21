@@ -464,6 +464,7 @@ function Get-MaesterAdoPipelineInventory {
   if (-not $Configuration.pipelineName -or -not $Configuration.yamlPath -or -not $Configuration.branch) { throw 'Exact pipeline name, YAML path and branch are required for setup planning.' }
   if ($Configuration.branch -notmatch '^[A-Za-z0-9][A-Za-z0-9._/-]*$' -or $Configuration.branch.Contains('..') -or $Configuration.branch.EndsWith('/')) { throw 'Unsupported pipeline branch name.' }
   if ($Configuration.yamlPath -match '(^/|[\\:\x00-\x1f\x7f]|(^|/)\.\.?(/|$))') { throw 'Pipeline YAML must be a repository-relative path without traversal.' }
+  $expectedBranch = "refs/heads/$($Configuration.branch)"
   $definitions = @(Get-MaesterAdoCollection -Uri "$($s.root)/build/definitions?name=$([uri]::EscapeDataString($Configuration.pipelineName))&api-version=7.1" -TenantId $Parameters.TenantId -AccessToken $AccessToken)
   if ($definitions.Count -gt 1) { throw 'Pipeline name is ambiguous.' }
   $pipeline = $null
@@ -472,14 +473,20 @@ function Get-MaesterAdoPipelineInventory {
     if ($id -notmatch '^[1-9][0-9]*$') { throw 'Pipeline inventory returned an invalid exact definition ID.' }
     $definition = Invoke-MaesterAdoRequest -Uri "$($s.root)/build/definitions/${id}?api-version=7.1" -TenantId $Parameters.TenantId -AccessToken $AccessToken
     if ([string]$definition.revision -cnotmatch '^[1-9][0-9]*$') { throw 'Pipeline inventory returned no valid definition revision.' }
-    if ([string]$definition.id -cne $id -or $definition.name -cne $Configuration.pipelineName -or
-        $definition.project.id -ine $s.project.id -or $definition.repository.id -ine $s.repository.id -or
-        $definition.process.yamlFilename.TrimStart('/') -cne $Configuration.yamlPath -or
-        $definition.repository.defaultBranch -cne "refs/heads/$($Configuration.branch)") { throw 'Existing pipeline does not match the exact selected project, repository, YAML path and branch.' }
+    $definitionYaml = [string]$definition.process.yamlFilename
+    if (-not $definitionYaml.StartsWith('/', [StringComparison]::Ordinal)) { $definitionYaml = '/' + $definitionYaml }
+    if (-not [string]::Equals([string]$definition.id, $id, [StringComparison]::Ordinal) -or
+        -not [string]::Equals($definition.name, $Configuration.pipelineName, [StringComparison]::Ordinal) -or
+        -not [string]::Equals($definition.project.id, $s.project.id, [StringComparison]::OrdinalIgnoreCase) -or
+        -not [string]::Equals($definition.repository.id, $s.repository.id, [StringComparison]::OrdinalIgnoreCase) -or
+        -not [string]::Equals($definitionYaml, '/' + $Configuration.yamlPath, [StringComparison]::Ordinal) -or
+        -not [string]::Equals($definition.repository.defaultBranch, $expectedBranch, [StringComparison]::Ordinal)) {
+      throw 'Existing pipeline does not match the exact selected project, repository, YAML path and branch.'
+    }
     $pipeline = [ordered]@{ id = $definition.id; name = $definition.name; revision = $definition.revision; projectId = $s.project.id; repositoryId = $definition.repository.id; yamlPath = $definition.process.yamlFilename; branch = $definition.repository.defaultBranch }
   }
   $refsUri = "$($s.root)/git/repositories/$($s.repository.id)/refs"
-  $refs = @(Get-MaesterAdoCollection -Uri "${refsUri}?filter=$([uri]::EscapeDataString('heads/' + $Configuration.branch))&api-version=7.1" -TenantId $Parameters.TenantId -AccessToken $AccessToken | Where-Object { $_.name -ceq "refs/heads/$($Configuration.branch)" })
+  $refs = @(Get-MaesterAdoCollection -Uri "${refsUri}?filter=$([uri]::EscapeDataString('heads/' + $Configuration.branch))&api-version=7.1" -TenantId $Parameters.TenantId -AccessToken $AccessToken | Where-Object { [string]::Equals($_.name, $expectedBranch, [StringComparison]::Ordinal) })
   if ($refs.Count -gt 1 -or ($refs.Count -eq 1 -and $refs[0].objectId -cnotmatch '^[a-f0-9]{40}$')) { throw 'Selected branch inventory is ambiguous or malformed.' }
   if (-not $refs.Count) {
     $existingRefs = @(Get-MaesterAdoCollection -Uri "${refsUri}?api-version=7.1" -TenantId $Parameters.TenantId -AccessToken $AccessToken)
@@ -494,12 +501,12 @@ function Assert-MaesterAdoPipelineBinding {
     [Parameter(Mandatory)][hashtable]$Parameters, $ExpectedPipeline, [string]$CreatedPipelineId, [string]$AccessToken)
   $current = (Get-MaesterAdoPipelineInventory -Identity $Identity -Configuration $Configuration -Parameters $Parameters -AccessToken $AccessToken).pipeline
   if ($CreatedPipelineId) {
-    if ($CreatedPipelineId -notmatch '^[1-9][0-9]*$' -or -not $current -or [string]$current.id -cne $CreatedPipelineId) {
+    if ($CreatedPipelineId -notmatch '^[1-9][0-9]*$' -or -not $current -or -not [string]::Equals([string]$current.id, $CreatedPipelineId, [StringComparison]::Ordinal)) {
       throw 'Created pipeline could not be read back against the approved exact targets.'
     }
   } elseif ($ExpectedPipeline) {
-    if (-not $current -or [string]$current.id -cne [string]$ExpectedPipeline.id -or
-        [string]$current.revision -cne [string]$ExpectedPipeline.revision) {
+    if (-not $current -or -not [string]::Equals([string]$current.id, [string]$ExpectedPipeline.id, [StringComparison]::Ordinal) -or
+        -not [string]::Equals([string]$current.revision, [string]$ExpectedPipeline.revision, [StringComparison]::Ordinal)) {
       throw 'Pipeline identity or definition revision changed after approval.'
     }
   } elseif ($current) { throw 'A pipeline appeared after the reviewed creation plan; review a fresh plan.' }
