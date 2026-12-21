@@ -144,14 +144,29 @@ function Publish-WebAppContent {
 function Import-LockedModule {
   param([Parameter(Mandatory)][string]$Name, [Parameter(Mandatory)][string]$Version)
   $moduleRoot = Join-Path (Split-Path $PSScriptRoot -Parent) 'Modules'
-  $manifest = Join-Path (Join-Path (Join-Path $moduleRoot $Name) $Version) "$Name.psd1"
-  if (-not (Test-Path -LiteralPath $manifest -PathType Leaf)) {
-    throw "Required locked module '$Name/$Version' is missing from the function package."
+  $moduleDirectory = Join-Path (Join-Path $moduleRoot $Name) $Version
+  $manifest = Join-Path $moduleDirectory "$Name.psd1"
+  $stopwatch = [Diagnostics.Stopwatch]::StartNew()
+  $stage = 'Failed'
+  Write-Information "MaesterImport module=$Name version=$Version stage=Started" -InformationAction Continue
+  try {
+    if (-not (Test-Path -LiteralPath $manifest -PathType Leaf)) {
+      throw "Required locked module '$Name/$Version' is missing from the function package."
+    }
+    $pathComparer = if ($IsWindows) { [StringComparer]::OrdinalIgnoreCase } else { [StringComparer]::Ordinal }
+    $loaded = Import-Module -Name $manifest -Force -PassThru -ErrorAction Stop |
+      Where-Object {
+        $_.Name -eq $Name -and $_.Version -eq [version]$Version -and $pathComparer.Equals($_.ModuleBase, $moduleDirectory)
+      } |
+      Select-Object -First 1
+    if (-not $loaded) {
+      throw "Required locked module '$Name/$Version' did not import from its locked package directory."
+    }
+    $stage = 'Completed'
   }
-  $loaded = Import-Module -Name $manifest -Force -PassThru -ErrorAction Stop |
-    Where-Object { $_.Name -eq $Name -and $_.Version -eq [version]$Version } |
-    Select-Object -First 1
-  if (-not $loaded) { throw "Required locked module '$Name/$Version' did not import at its locked version." }
+  finally {
+    Write-Information "MaesterImport module=$Name version=$Version stage=$stage elapsedMs=$($stopwatch.ElapsedMilliseconds)" -InformationAction Continue
+  }
 }
 
 # ──────────────────────────────────────────────
@@ -202,9 +217,11 @@ Write-Step "Config: Exchange=$includeExchange, Teams=$includeTeams, Azure=$inclu
 Write-Step 'Importing core modules'
 Import-LockedModule -Name 'Az.Accounts' -Version '5.5.3'
 Import-LockedModule -Name 'Microsoft.Graph.Authentication' -Version '2.41.0'
-Import-LockedModule -Name 'Maester' -Version '2.3.0'
 Import-LockedModule -Name 'Pester' -Version '6.2.0'
+Import-LockedModule -Name 'Maester' -Version '2.3.0'
+Write-Information 'MaesterImport module=Maester.AssessmentEvidence version=local stage=Started' -InformationAction Continue
 Import-Module (Join-Path (Split-Path $PSScriptRoot -Parent) 'Maester.AssessmentEvidence.psm1') -Force -ErrorAction Stop
+Write-Information 'MaesterImport module=Maester.AssessmentEvidence version=local stage=Completed' -InformationAction Continue
 Import-LockedModule -Name 'DnsClient-PS' -Version '1.2.1'
 if ($includeExchange) {
   Import-LockedModule -Name 'PackageManagement' -Version '1.4.8.1'

@@ -40,11 +40,21 @@ Describe 'Validation receipt with worker-supplied invocation identity' {
             Copy-Item -LiteralPath $InFile -Destination $capturedReceiptPath
         }
         $originalStorage = $env:STORAGE_ACCOUNT_NAME
+        $importEvents = [Collections.Generic.List[string]]::new()
         try {
             $env:STORAGE_ACCOUNT_NAME = 'offlinefixture'
-            { & $entrypoint $requestId $metadata } | Should -Throw '*Required locked module*'
+            {
+                & $entrypoint $requestId $metadata 6>&1 | ForEach-Object {
+                    if ($_ -is [Management.Automation.InformationRecord] -and $_.MessageData -clike 'MaesterImport *') {
+                        $importEvents.Add([string]$_.MessageData)
+                    }
+                }
+            } | Should -Throw '*Required locked module*'
         }
         finally { $env:STORAGE_ACCOUNT_NAME = $originalStorage }
+        $importEvents.Count | Should -Be 2
+        $importEvents[0] | Should -BeExactly 'MaesterImport module=Az.Accounts version=5.5.3 stage=Started'
+        $importEvents[1] | Should -Match '^MaesterImport module=Az\.Accounts version=5\.5\.3 stage=Failed elapsedMs=\d+$'
         $receipt = Get-Content -LiteralPath $capturedReceiptPath -Raw | ConvertFrom-Json
         $receipt.validationId | Should -BeExactly $requestId
         $receipt.invocationId | Should -BeExactly $invocationId
@@ -62,6 +72,16 @@ Describe 'Validation receipt with worker-supplied invocation identity' {
     }
 }
 Describe 'Retained Function 2.3 runtime integration' {
+    It 'loads the locked Graph and Pester dependencies before Maester can resolve them' {
+        $graph = $runner.IndexOf("Import-LockedModule -Name 'Microsoft.Graph.Authentication' -Version '2.41.0'")
+        $pester = $runner.IndexOf("Import-LockedModule -Name 'Pester' -Version '6.2.0'")
+        $maester = $runner.IndexOf("Import-LockedModule -Name 'Maester' -Version '2.3.0'")
+        $graph | Should -BeGreaterThan 0
+        $pester | Should -BeGreaterThan 0
+        $graph | Should -BeLessThan $maester
+        $pester | Should -BeLessThan $maester
+    }
+
     It 'pins exactly the reviewed Maester package and hash' {
         $entries = @($lock.packages | Where-Object name -eq 'Maester')
         $entries.Count | Should -Be 1
