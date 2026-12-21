@@ -16,10 +16,10 @@
       "path": "automation-account/scripts/Invoke-MaesterAutomationRunbook.ps1",
       "sourceRepository": "nathanmcnulty/azd-maester-azureautomation",
       "sourceCommit": "285a280b633ca77886bb0757478576e26c04914b",
-      "sha256": "76715808909EE5918C12A87B3142874951C08528F6115DC780E36B99967D85DF",
+      "sha256": "84E83B2765C47FF965B65E5F05521A8523EDD3943E315B6E4E26BCCD0F70D3DD",
       "sourceSha256": "D8ABDA98F528975704EC7731CC58924879865E282B1A193B5908131D1B322D58",
       "sourceMatch": false,
-      "legacyReason": "Maintained copy requires PowerShell 7.6. Retained 2.3.0 runtime slice adopts exact reviewed package pin and pure assessment/invocation boundary while preserving catalog topology, setup, validation and publication behavior. Approves at most one optional mail sender call per stable execution after assessment health and a durable archive claim.",
+      "legacyReason": "Maintained copy requires PowerShell 7.6. Retained 2.3.0 runtime slice adopts exact reviewed package pin and pure assessment/invocation boundary while preserving catalog topology, setup, validation and publication behavior. Gates optional mail on assessment health and a create-only claim in the private latest container, then starts one isolated Graph worker without configured retries.",
       "previousMaintainedSha256": "4C9DD7CBB6817B97726A8EFAFEA2FA74FD7E66ADF106822551ABC12112AEE336",
       "adoptedRuntimeContract": {
         "sourceRepository": "nathanmcnulty/azd-maester-azureautomation",
@@ -102,11 +102,11 @@
       "path": "container-app-job/scripts/Invoke-MaesterContainerJob.ps1",
       "sourceRepository": "nathanmcnulty/azd-maester-containerappjob",
       "sourceCommit": "6aa18dcd359f1f175485f87082cc70cbd2816e79",
-      "sha256": "D34A0981A84B5E9981961F374B43533BFC2AFA0B8803315793307FC416B044A2",
+      "sha256": "2F69E4F97B5D9858AEA83B891D058426960BC2FBDD51E9D75EF323DFC3010437",
       "sourceSha256": "A8C3E65384D71B55E843CBF39C16F87680A960364FABA2B95CDC2255436ADD73",
       "sourceMatch": false,
       "previousMaintainedSha256": "A8C3E65384D71B55E843CBF39C16F87680A960364FABA2B95CDC2255436ADD73",
-      "legacyReason": "Retained Container assessment slice upgrades only the pinned Maester package and structured result/JUnit/report boundary, disables drift discovery, and delivers the local gate module through existing Files publication. The retained runner rejects emitted Maester invocation errors before report upload. Host, consent, lifecycle receipts and keyless migration remain separate; retained topology/access/schedule behavior is preserved. Approves at most one optional mail sender call per stable execution after assessment health and a durable archive claim.",
+      "legacyReason": "Retained Container assessment slice upgrades only the pinned Maester package and structured result/JUnit/report boundary, disables drift discovery, and delivers the local gate module through existing Files publication. The retained runner rejects emitted Maester invocation errors before report upload. Host, consent, lifecycle receipts and keyless migration remain separate; retained topology/access/schedule behavior is preserved. Gates optional mail on assessment health and a create-only claim in the private latest container, then starts one isolated Graph worker without configured retries.",
       "adoptedRuntimeContract": {
         "sourceCommit": "939b52eb0299ddb7171b1aaf4fb26d8c0a306af7",
         "sourcePath": "scripts/Invoke-MaesterContainerJob.ps1",
@@ -173,11 +173,11 @@
       "path": "azure-devops/scripts/Invoke-MaesterAzureDevOpsRun.ps1",
       "sourceRepository": "nathanmcnulty/azd-maester-azuredevops",
       "sourceCommit": "ad904219e256e34fc5a809e6f337923f15670da2",
-      "sha256": "E32A43BD09C6D26B3465733FB8A3C6E128087CB0F36D5C3BB78C8B29B23F80DE",
+      "sha256": "1E404496DCA842210A97F5A3353070F68449ADB7C28EC134EEC05F37D5D22CCA",
       "sourceSha256": "3F489BFDE6478122F57BE2FF4E45C64C4EED964B8478FA9D95DF1810E9CC5425",
       "sourceMatch": false,
       "previousMaintainedSha256": "31F88D0EDFC7D07BE77A081A768B3098D8BE6AFD7ACC82C0E29B9F7DBA4EDBEF",
-      "legacyReason": "Rejects Maester errors emitted across the retained invocation boundary before accepting report evidence. Approves at most one optional mail sender call per stable execution after assessment health and a durable archive claim. Isolates raw JUnit and report evidence per request."
+      "legacyReason": "Rejects Maester errors emitted across the retained invocation boundary before accepting report evidence. Gates optional mail on assessment health and a create-only claim in the private latest container, then starts one isolated Graph worker without configured retries. Isolates raw JUnit and report evidence per request."
     },
     {
       "path": "azure-devops/scripts/Maester.AssessmentEvidence.psm1",
@@ -369,10 +369,10 @@
       "path": "function-app/src/MaesterTimerTrigger/Invoke-MaesterRun.ps1",
       "sourceRepository": "nathanmcnulty/azd-maester-functionapp",
       "sourceCommit": "a3f9bc84c9b7551d34734d2a632aa5ea14d19fe2",
-      "sha256": "36B71A4972BB012CB8478983ADD41B64ED3EA62841E021F96A8D9E26A53E6F4F",
+      "sha256": "8324B8B211A86D1AD20FBA25599B3B3A8350F0C5F05C91D51F2CEFA29BECACBD",
       "sourceSha256": "8085F231AFD7C4792473BBAF38B3A375ACDF724549ADBDB57F181271C5D87A50",
       "sourceMatch": false,
-      "legacyReason": "The retained Function timer rejects emitted Maester invocation errors before report upload. Approves at most one optional mail sender call per stable execution after assessment health and a durable archive claim.",
+      "legacyReason": "The retained Function timer rejects emitted Maester invocation errors before report upload. Gates optional mail on assessment health and a create-only claim in the private latest container, then starts one isolated Graph worker without configured retries.",
       "previousSource": {
         "sourceCommit": "60fb5c3bdf29af26d207cad936323b71948743d8",
         "sourceSha256": "167B0F527AECA4631CE41533DFECE8D0677D9C1E710B75D7521147AC921E25F2",

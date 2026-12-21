@@ -7,6 +7,23 @@ BeforeAll {
   $stagedScripts = Join-Path $staged 'scripts'
   $null = New-Item -ItemType Directory $stagedScripts -Force
   foreach ($name in 'Invoke-MaesterAzureDevOpsRun.ps1','Maester.AssessmentEvidence.psm1') { Copy-Item (Join-Path $repo "scripts/$name") $stagedScripts }
+  # Stub only the child process boundary in the copied production entrypoint.
+  $stagedRunner = Join-Path $stagedScripts 'Invoke-MaesterAzureDevOpsRun.ps1'
+  $entrypoint = Get-Content -LiteralPath $stagedRunner -Raw
+  $ast = [Management.Automation.Language.Parser]::ParseInput($entrypoint, [ref]$null, [ref]$null)
+  $child = $ast.Find({
+    param($node)
+    $node -is [Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -ceq 'Invoke-MaesterMailChild'
+  }, $false)
+  if (-not $child) { throw 'Mail child boundary missing in staged runner.' }
+  $entrypoint = $entrypoint.Replace($child.Extent.Text, @'
+function Invoke-MaesterMailChild {
+  param($Executable,$UserId,$Token,$Body)
+  $global:RuntimeAssessmentHarness.Mail++
+  if ($global:RuntimeAssessmentHarness.Mode -ceq 'mail-response-lost') { throw 'Synthetic lost send response.' }
+}
+'@)
+  Set-Content -LiteralPath $stagedRunner -Value $entrypoint -NoNewline
   Copy-Item (Join-Path $repo 'runtime-packages.lock.json') $staged
   Set-Content (Join-Path $stagedScripts 'Install-LockedModules.ps1') 'param($LockPath,$DestinationRoot); $global:RuntimeAssessmentHarness.Installs++'
   $fixtureModuleBase = Join-Path $TestDrive 'Maester'
@@ -30,7 +47,7 @@ BeforeAll {
   function global:Invoke-Maester { param($Path,$OutputFolder,$PesterConfiguration,[switch]$NonInteractive,[switch]$PassThru,$OutputFolderFileName,[switch]$DisableTelemetry,[switch]$SkipVersionCheck) throw 'Unmocked assessment forbidden' }
   function global:New-AzStorageContext { param($StorageAccountName,[switch]$UseConnectedAccount) throw 'Unmocked storage forbidden' }
   function global:Set-AzStorageBlobContent { param($File,$Container,$Blob,$Context,[switch]$Force) throw 'Unmocked upload forbidden' }
-  function global:Send-MtMail { param($MaesterResults,$Recipient,$UserId) throw 'Unmocked mail forbidden' }
+  function global:Send-MtMail { [CmdletBinding()] param($MaesterResults,$Recipient,$UserId,$Subject,[switch]$CreateBodyOnly) throw 'Unmocked mail forbidden' }
 }
 Describe 'Complete Azure DevOps runner assessment boundary (offline)' {
   BeforeEach {
@@ -51,7 +68,7 @@ Describe 'Complete Azure DevOps runner assessment boundary (offline)' {
     Mock Get-AzContext { $null }
     Mock Get-AzAccessToken { [pscustomobject]@{Token=(ConvertTo-SecureString 'offline-token' -AsPlainText -Force)} }
     Mock Connect-MgGraph { $global:RuntimeAssessmentHarness.Auth++ }
-    Mock Get-MgContext { [pscustomobject]@{Scopes=$global:RuntimeAssessmentHarness.Scopes} }
+    Mock Get-MgContext { [pscustomobject]@{Scopes=$global:RuntimeAssessmentHarness.Scopes; Environment='Global'} }
     Mock New-AzStorageContext { 'offline-context' }
     Mock Set-AzStorageBlobContent {
       $global:RuntimeAssessmentHarness.Uploads++
@@ -59,14 +76,20 @@ Describe 'Complete Azure DevOps runner assessment boundary (offline)' {
       if ($global:RuntimeAssessmentHarness.Mode -eq 'publication-error') { throw 'offline publication error' }
     }
     Mock Invoke-WebRequest {
+      if ($Method -eq 'Head') {
+        $Uri.AbsoluteUri | Should -BeExactly 'https://offlinestorage.blob.core.windows.net/latest?restype=container'
+        return @{StatusCode=200;Headers=@{}}
+      }
+      $Uri.AbsolutePath | Should -Match '^/latest/maester-mail-dispatch/azure-devops/'
       $Headers['If-None-Match'] | Should -BeExactly '*'
       $Headers.Authorization | Should -BeExactly 'Bearer offline-token'
       $global:RuntimeAssessmentHarness.Claims++
       @{StatusCode=201;Headers=@{}}
     }
     Mock Send-MtMail {
-      $global:RuntimeAssessmentHarness.Mail++
-      if ($global:RuntimeAssessmentHarness.Mode -eq 'mail-response-lost') { throw 'Synthetic lost send response.' }
+      $CreateBodyOnly | Should -BeTrue
+      $Subject | Should -BeExactly 'Maester Test Results'
+      @{ saveToSentItems = 'false' }
     }
     Mock Invoke-Maester {
       $PassThru | Should -BeTrue

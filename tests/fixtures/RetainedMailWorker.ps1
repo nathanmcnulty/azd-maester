@@ -28,8 +28,16 @@ foreach ($name in 'Get-MaesterMailExecutionKey','Invoke-MaesterMailOnce') {
 $script:authorized = $false
 function Invoke-WebRequest {
   [CmdletBinding()]
-  param($Method,[uri]$Uri,$Headers,$ContentType,$Body,[switch]$SkipHttpErrorCheck,$MaximumRedirection,$MaximumRetryCount,$TimeoutSec,$OperationTimeoutSeconds)
-  if ($Method -cne 'Put' -or $Uri.AbsoluteUri -cnotmatch "^https://fixturemail[.]blob[.]core[.]windows[.]net/archive/maester-mail-dispatch/$Lane/[a-f0-9]{64}[.]json$" -or
+  param($Method,[uri]$Uri,$Headers,$ContentType,$Body,[switch]$SkipHttpErrorCheck,$MaximumRedirection,$MaximumRetryCount,$TimeoutSec,$ConnectionTimeoutSeconds,$OperationTimeoutSeconds)
+  if ($Method -ceq 'Head') {
+    if ($Uri.AbsoluteUri -cne 'https://fixturemail.blob.core.windows.net/latest?restype=container' -or
+        $Headers.Authorization -cne 'Bearer fixture-token' -or $MaximumRedirection -ne 0 -or $MaximumRetryCount -ne 0) {
+      throw 'unexpected container privacy request'
+    }
+    $privacyHeaders = if ($Mode -ceq 'PublicClaimContainer') { @{ 'x-ms-blob-public-access' = 'blob' } } else { @{} }
+    return @{ StatusCode = 200; Headers = $privacyHeaders }
+  }
+  if ($Method -cne 'Put' -or $Uri.AbsoluteUri -cnotmatch "^https://fixturemail[.]blob[.]core[.]windows[.]net/latest/maester-mail-dispatch/$Lane/[a-f0-9]{64}[.]json$" -or
       $Headers['If-None-Match'] -cne '*' -or $Headers.Authorization -cne 'Bearer fixture-token' -or
       $Headers['x-ms-blob-type'] -cne 'BlockBlob' -or $MaximumRedirection -ne 0 -or $MaximumRetryCount -ne 0) {
     throw 'unexpected claim transport'
@@ -49,18 +57,33 @@ function Invoke-WebRequest {
   $script:authorized = $true
   @{StatusCode=201;Headers=@{}}
 }
+function Get-MgContext {
+  $graphEnvironment = if ($Mode -ceq 'NonGlobalGraph') { 'USGov' } else { 'Global' }
+  [pscustomobject]@{ Environment = $graphEnvironment }
+}
 function Send-MtMail {
   [CmdletBinding()]
-  param($MaesterResults,$Recipient,$UserId,$TestResultsUri)
-  if (-not $script:authorized -or $Recipient -cne 'recipient@example.invalid' -or
+  param($MaesterResults,$Recipient,$UserId,$TestResultsUri,$Subject,[switch]$CreateBodyOnly)
+  if (-not $CreateBodyOnly -or $Recipient -cne 'recipient@example.invalid' -or $Subject -cne 'Maester Test Results' -or
       $UserId -cne $Recipient -or $PSBoundParameters.ContainsKey('TestResultsUri') -or
-      $MaesterResults.FailedCount -ne 1) { throw 'unexpected sender invocation' }
+      $MaesterResults.FailedCount -ne 1) { throw 'unexpected mail render request' }
+  if ($Mode -ceq 'EmittedRenderError') { Write-Error 'Synthetic render diagnostic.' -ErrorAction Continue }
+  @{ message = @{ subject = $Subject; body = @{ contentType = 'HTML'; content = '<html>fixture</html>' }
+      toRecipients = @(@{ emailAddress = @{ address = $Recipient } }) }; saveToSentItems = 'false' }
+}
+function Invoke-MaesterMailChild {
+  param($Executable,$UserId,$Token,$Body)
+  $message = $Body | ConvertFrom-Json
+  if (-not $script:authorized -or $UserId -cne 'recipient@example.invalid' -or $Token -cne 'fixture-graph-token' -or
+      $message.message.subject -cne 'Maester Test Results' -or $message.message.body.content -cne '<html>fixture</html>' -or
+      $message.saveToSentItems -isnot [bool] -or $message.saveToSentItems) { throw 'unexpected isolated dispatch' }
   Add-Content (Join-Path $Backend 'dispatches.log') "$Execution"
   if ($Mode -eq 'LostSendReply') { throw [TimeoutException]::new('Dispatch accepted, response lost.') }
-  if ($Mode -eq 'EmittedSendError') { Write-Error 'Synthetic send error.' -ErrorAction Continue }
+  if ($Mode -eq 'RejectedSend') { throw 'Synthetic HTTP 403 response.' }
 }
 $key = if ($Lane -eq 'function-app') { Get-MaesterMailExecutionKey -Timer $timer -ValidationId $validation } else { Get-MaesterMailExecutionKey }
 $recipient = if ($Mode -eq 'Disabled') { '' } else { 'recipient@example.invalid' }
 $result = Invoke-MaesterMailOnce -AssessmentResult @{ FailedCount=1 } -Recipient $recipient -Lane $Lane `
-  -ExecutionKey $key -StorageAccountName fixturemail -ArchiveContainer archive -StorageToken fixture-token
+  -ExecutionKey $key -StorageAccountName fixturemail -ClaimContainer $(if ($Mode -ceq 'ArchiveClaimContainer') { 'archive' } else { 'latest' }) `
+  -StorageToken fixture-token -GetGraphToken { 'fixture-graph-token' }
 Write-Output "MAIL_STATE=$result"

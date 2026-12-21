@@ -46,13 +46,23 @@ $WebAppResourceGroupName = $null
 __MAIL_FUNCTIONS__
 function Invoke-WebRequest {
   [CmdletBinding()]
-  param($Method,$Uri,$Headers,$ContentType,$Body,[switch]$SkipHttpErrorCheck,$MaximumRedirection,$MaximumRetryCount,$TimeoutSec,$OperationTimeoutSeconds)
+  param($Method,$Uri,$Headers,$ContentType,$Body,[switch]$SkipHttpErrorCheck,$MaximumRedirection,$MaximumRetryCount,$TimeoutSec,$ConnectionTimeoutSeconds,$OperationTimeoutSeconds)
+  if ($Method -eq 'Head') { return @{ StatusCode=200; Headers=@{} } }
   if ($Method -ne 'Put' -or $Headers['If-None-Match'] -ne '*') { throw 'Unexpected fixture transport' }
   @{ StatusCode=201; Headers=@{} }
 }
+function Get-MgContext { @{ Environment = 'Global' } }
 function Send-MtMail {
   [CmdletBinding()]
-  param($MaesterResults,$Recipient,$UserId,$TestResultsUri)
+  param($MaesterResults,$Recipient,$UserId,$TestResultsUri,$Subject,[switch]$CreateBodyOnly)
+  if (-not $CreateBodyOnly) { throw 'Inline mail forbidden' }
+  @{ recipient = $Recipient; resultsUri = $TestResultsUri; saveToSentItems = 'false' }
+}
+function Invoke-MaesterMailChild {
+  param($Executable,$UserId,$Token,$Body)
+  $rendered = $Body | ConvertFrom-Json
+  $recipient = $rendered.recipient
+  $testResultsUri = $rendered.resultsUri
   $latest = Test-Path (Join-Path $tempRoot 'latest-attempted')
   Add-Content (Join-Path $tempRoot 'mail-attempted') "$Recipient/$UserId/$TestResultsUri/$latest"
 }
