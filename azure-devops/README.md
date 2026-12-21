@@ -42,7 +42,7 @@ If the inventory changes, generate and review a fresh plan.
 | --- | --- | --- |
 | Repository, service connection and application federation | `-Bootstrap` | `-ApplyBootstrap -ApprovedBootstrapPlanHash <hash>` |
 | Deployment access for the verified workload | No stage flag | `-Apply -ApprovedPlanHash <hash>` |
-| Exact pipeline source and definition | `-PublishPipeline` | `-ApplyPublication -ApprovedPublicationPlanHash <hash>` |
+| Exact pipeline source, definition and scoped pipeline access | `-PublishPipeline` | `-ApplyPublication -ApprovedPublicationPlanHash <hash>` |
 | Pipeline execution at the selected definition revision and commit | `-ValidatePipeline` | `-ApplyValidation -ApprovedValidationPlanHash <hash>` |
 
 New bootstrap identifiers can require more than one bootstrap plan. Each plan
@@ -56,7 +56,11 @@ definition binding. Publication addresses the project and repository by their ve
 repository and regenerate the plan before retrying. Execution requires
 separate approval of the exact project, repository, branch, pipeline revision,
 YAML path and source commit. The publishing stage also includes the schedule
-defined in the reviewed YAML.
+defined in the reviewed YAML. Deployment access never grants Azure DevOps pipeline
+access. Publication grants access only to its verified owned definition, with
+readback of the existing project-wide setting and other individual grants. An
+adopted definition must already have access to the selected repository and
+service connection.
 
 ## Permission lifecycle
 
@@ -77,6 +81,13 @@ Some environments already have the required Microsoft Graph permissions consente
   - `azd env remove <env> --force`
 
 ### Teardown behavior
+
+The Azure DevOps predown hook uses the pinned Reference 1.0.2 compatibility
+implementation for definition cleanup. It requires the environment's exact
+creation receipt, project, repository, YAML path, branch, and revision. A
+pipeline from an older setup without that receipt and an adopted definition
+remain in place. After an interrupted delete without a durable provider
+acknowledgement, reconcile the exact definition before retrying.
 
 `azd down` runs `scripts/Run-AzdPreDown.ps1`, which performs best-effort cleanup of:
 

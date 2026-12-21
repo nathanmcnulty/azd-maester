@@ -204,19 +204,19 @@
       "path": "azure-devops/scripts/Maester-AdoBootstrap.psm1",
       "sourceRepository": "nathanmcnulty/azd-maester-azuredevops",
       "sourceCommit": "ad904219e256e34fc5a809e6f337923f15670da2",
-      "sha256": "A28296E86C11E75408A87FAE3DF141DAB3610C4BD939C98902238F66F7084174",
+      "sha256": "D12CC5597EDA3ACC37446074FBDCBB4B1EAD901FEF3E40BCF5903C507A56F877",
       "sourceSha256": "4D1B048A712BEBDECB417363278D2784F607628D8ECE4895574B46F4532EBB6B",
       "sourceMatch": false,
-      "legacyReason": "Binds setup client/account and recorded repository, and exposes the exact Azure DevOps request boundary."
+      "legacyReason": "Retained bootstrap and REST publication bind exact project, repository and definition; pipeline grants target only the owned definition and verify unrelated grants."
     },
     {
       "path": "azure-devops/scripts/Maester-AdoSetupConsent.psm1",
       "sourceRepository": "nathanmcnulty/azd-maester-azuredevops",
       "sourceCommit": "ad904219e256e34fc5a809e6f337923f15670da2",
-      "sha256": "F04CD4F4B7CD16F58945A98C44B525E93F510112E77D042F335A9828EDCEC7C2",
+      "sha256": "A6C7421F27AE3249E60D6A5DCF49987DB32CAEA773D00706BBCA3B1684069B68",
       "sourceSha256": "D1A0F8789F0DC66FACDCFCF6C522BEEA42947B1B51FB431C8431F526D460A9E9",
       "sourceMatch": false,
-      "legacyReason": "Binds setup client/account and excludes source publication and execution from access approval.",
+      "legacyReason": "Binds setup client and account and leaves Azure DevOps authorization to separately approved exact publication.",
       "sourcePath": "scripts/Maester-SetupConsent.psm1"
     },
     {
@@ -242,10 +242,10 @@
       "path": "azure-devops/scripts/Setup-PostDeploy.ps1",
       "sourceRepository": "nathanmcnulty/azd-maester-azuredevops",
       "sourceCommit": "ad904219e256e34fc5a809e6f337923f15670da2",
-      "sha256": "8339987CAABFC7CFFAC56BC461BB83A8F043067E3B7B2544E39FA2D59E8C8C59",
+      "sha256": "475E42284544CFEF8A8A8A6849D36FEA909019C014C5348C51415EF6DDCD6E9A",
       "sourceSha256": "1D6C23B4A06D2D99D721B720F2DC60FA6F8BC7E253474D8256E5FB836DD232D6",
       "sourceMatch": false,
-      "legacyReason": "Retained entrypoint binds the selected azd snapshot and keeps federation bootstrap, access, exact publication and execution under separate approvals.",
+      "legacyReason": "Retained staged approval flow verifies branch and definition, records the exact creation receipt, and grants access only to the proven owned definition.",
       "previousMaintainedSha256": "3AB05047B8AEDF90662482C8F0A6BDAE069C9CFAD1C035A606A1F926BC47AA33"
     },
     {
@@ -486,6 +486,15 @@
       "sourceSha256": "BC6D8AA8C0ABE2D3392A0B6F114564CA1F964156462B2F445914145D22343358",
       "sourceMatch": false,
       "legacyReason": "Shares the verified setup client, account, and historical receipt handling of the separately maintained retained Function and Automation copies."
+    },
+    {
+      "path": "azure-devops/scripts/vendor/Azd.MaesterHooks/Maester-AdoPreDownCleanup.psm1",
+      "sourceRepository": "nathanmcnulty/azd-reference",
+      "sourceCommit": "5492cfd1818ef07ebc8fdd842992d489a3b0c155",
+      "sourcePath": "components/powershell/maester-azd-hooks/Maester-PreDownCleanup.psm1",
+      "sha256": "0CE6040C66FF35E37D044573FD931CB1545A65C1EC9D1BB0F7D46FE8805883E2",
+      "sourceSha256": "0CE6040C66FF35E37D044573FD931CB1545A65C1EC9D1BB0F7D46FE8805883E2",
+      "sourceMatch": true
     }
   ],
   "localFiles": [
@@ -543,6 +552,11 @@
       "path": "function-app/scripts/Run-AzdPreProvision.ps1",
       "sha256": "AAF4AED57F125E0BA87C1A97725FFEA29132A0BD450FBFB3E542CD36F8115867",
       "reason": "Legacy preprovision checks the selected azd environment before invoking the pinned wizard. Requires PowerShell 7.6."
+    },
+    {
+      "path": "azure-devops/scripts/Run-AzdPreDown.ps1",
+      "sha256": "C6954F06A14663EAEB9A6ADA83953231F52807109C06D99F315421BE8DCBD6B3",
+      "reason": "Routes Azure DevOps to the exact Reference compatibility cleanup for its legacy azd receipts."
     }
   ]
 }
