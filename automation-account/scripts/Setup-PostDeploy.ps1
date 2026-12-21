@@ -422,6 +422,14 @@ function Read-RetainedJobSchedulePropertiesSha256 {
   param($Account, $ListedJobSchedule)
 
   $exact = Invoke-RestMethod -Method GET -Uri "https://management.azure.com$jobScheduleUri" -Headers $armHeaders
+  if ($exact -is [array] -or ($exact -isnot [pscustomobject] -and $exact -isnot [System.Collections.IDictionary])) {
+    throw 'The exact Automation association detail must be a single object.'
+  }
+  $continuation = ([pscustomobject]$exact).PSObject.Properties['nextLink']
+  if ($continuation -and $null -ne $continuation.Value -and
+      ($continuation.Value -isnot [string] -or $continuation.Value -cne '')) {
+    throw 'The exact Automation association detail is incomplete.'
+  }
   Assert-MaesterOwnershipReceiptTarget -ExpectedAccountId $expectedAutomationAccountId -ExpectedPrincipalId $principalId `
     -ExpectedJobScheduleId $jobScheduleId -Account $Account -JobSchedule $exact
   $exactProperties = ConvertTo-MaesterJobSchedulePropertiesJson $exact.properties

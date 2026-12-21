@@ -5,7 +5,7 @@ Describe 'Retained Automation runbook publication' {
     $wrapper = Join-Path $root 'scripts/Run-AzdPostProvision.ps1'
     $harnessPath = Join-Path $TestDrive 'runbook-publication-harness.ps1'
     @'
-param([string]$LogPath, [string]$Approval, [int]$ScheduleInterval = 1, [switch]$ChangeDraft, [switch]$Existing, [switch]$ChangeRuntime, [switch]$Validate, [switch]$Parameterized, [switch]$ExposeListParameters, [switch]$ChangeFinalParameters, [switch]$ChangeListedRunOn, [switch]$WrongExactAssociation, [string]$ParameterValue = 'fixture-original', [string]$RequestedGroup = 'rg-test')
+param([string]$LogPath, [string]$Approval, [int]$ScheduleInterval = 1, [switch]$ChangeDraft, [switch]$Existing, [switch]$ChangeRuntime, [switch]$Validate, [switch]$Parameterized, [switch]$ExposeListParameters, [switch]$ChangeFinalParameters, [switch]$ChangeListedRunOn, [switch]$WrongExactAssociation, [string]$ExactDetailShape, [string]$ParameterValue = 'fixture-original', [string]$RequestedGroup = 'rg-test')
 $ErrorActionPreference = 'Stop'
 $global:publicationFixture = @{
   subscription = '11111111-1111-4111-8111-111111111111'; tenant = '22222222-2222-4222-8222-222222222222'
@@ -107,6 +107,8 @@ function global:Invoke-RestMethod {
     "$($f.account)/runbooks" { return [pscustomobject]@{ value = @($runbook) } }
     $f.jobId {
       if ($WrongExactAssociation) { $job.id = "$($f.account)/jobSchedules/55555555-5555-4555-8555-555555555555" }
+      if ($ExactDetailShape -ceq 'array') { return ,@($job) }
+      if ($ExactDetailShape -ceq 'partial') { $job | Add-Member -NotePropertyName nextLink -NotePropertyValue 'https://offline.invalid/partial' }
       return $job
     }
     $f.runbook { return $runbook }
@@ -184,6 +186,16 @@ if ($result) { 'AUTOMATION_TEST_PLAN=' + ($result | ConvertTo-Json -Depth 30 -Co
     $output = & pwsh -NoLogo -NoProfile -File $harnessPath -LogPath $log -Existing -Parameterized -ChangeListedRunOn 2>&1
     $LASTEXITCODE | Should -Be 1
     $output -join "`n" | Should -Match 'association properties disagree with'
+    Test-Path -LiteralPath $log | Should -BeFalse
+  }
+
+  It 'rejects <shape> exact detail before writing' -ForEach @(
+    @{shape='array'; diagnostic='detail must be a single object'},
+    @{shape='partial'; diagnostic='detail is incomplete'}
+  ) {
+    $output = & pwsh -NoLogo -NoProfile -File $harnessPath -LogPath $log -Existing -Parameterized -ExactDetailShape $shape 2>&1
+    $LASTEXITCODE | Should -Be 1
+    ($output -join "`n") | Should -Match $diagnostic
     Test-Path -LiteralPath $log | Should -BeFalse
   }
 
