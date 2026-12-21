@@ -7,6 +7,29 @@ BeforeAll {
   $stagedScripts = Join-Path $staged 'scripts'
   $null = New-Item -ItemType Directory $stagedScripts -Force
   foreach ($name in 'Invoke-MaesterAzureDevOpsRun.ps1','Maester.AssessmentEvidence.psm1') { Copy-Item (Join-Path $repo "scripts/$name") $stagedScripts }
+  # Stub only the child process boundary in the copied production entrypoint.
+  $stagedRunner = Join-Path $stagedScripts 'Invoke-MaesterAzureDevOpsRun.ps1'
+  $entrypoint = Get-Content -LiteralPath $stagedRunner -Raw
+  $ast = [Management.Automation.Language.Parser]::ParseInput($entrypoint, [ref]$null, [ref]$null)
+  $child = $ast.Find({
+    param($node)
+    $node -is [Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -ceq 'Invoke-MaesterMailChild'
+  }, $false)
+  if (-not $child) { throw 'Mail child boundary missing in staged runner.' }
+  $entrypoint = $entrypoint.Replace($child.Extent.Text, @'
+function Invoke-MaesterMailChild {
+  param($Executable,$UserId,$Token,$Body)
+  $global:RuntimeAssessmentHarness.Mail++
+  if ($global:RuntimeAssessmentHarness.Mode -ceq 'mail-response-lost') { throw 'Synthetic lost send response.' }
+}
+'@)
+  $cutover = $ast.Find({
+    param($node)
+    $node -is [Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -ceq 'Test-MaesterMailCutover'
+  }, $false)
+  if (-not $cutover) { throw 'Mail cutover hold missing in staged runner.' }
+  $entrypoint = $entrypoint.Replace($cutover.Extent.Text, 'function Test-MaesterMailCutover { $true }')
+  Set-Content -LiteralPath $stagedRunner -Value $entrypoint -NoNewline
   Copy-Item (Join-Path $repo 'runtime-packages.lock.json') $staged
   Set-Content (Join-Path $stagedScripts 'Install-LockedModules.ps1') 'param($LockPath,$DestinationRoot); $global:RuntimeAssessmentHarness.Installs++'
   $fixtureModuleBase = Join-Path $TestDrive 'Maester'
@@ -14,7 +37,7 @@ BeforeAll {
   Set-Content (Join-Path $fixtureModuleBase 'maester-tests/fixture.Tests.ps1') '# offline fixture, never executed'
   $fixtureVersions = @{}
   (Get-Content (Join-Path $staged 'runtime-packages.lock.json') -Raw | ConvertFrom-Json).packages | ForEach-Object { $fixtureVersions[$_.name]=$_.version }
-  $envNames = @('idToken','servicePrincipalId','tenantId','AGENT_TEMPDIRECTORY','PSModulePath','BUILD_BUILDID','MAESTER_FOLDER_DRIFT','TF_BUILD')
+  $envNames = @('idToken','servicePrincipalId','tenantId','AGENT_TEMPDIRECTORY','PSModulePath','BUILD_BUILDID','SYSTEM_TEAMPROJECTID','MAESTER_FOLDER_DRIFT','TF_BUILD')
   $savedEnv = @{}
   foreach ($name in $envNames) { $savedEnv[$name] = [Environment]::GetEnvironmentVariable($name) }
   $savedFunctions = @{}
@@ -30,16 +53,16 @@ BeforeAll {
   function global:Invoke-Maester { [CmdletBinding()] param($Path,$OutputFolder,$PesterConfiguration,[switch]$NonInteractive,[switch]$PassThru,$OutputFolderFileName,[switch]$DisableTelemetry,[switch]$SkipVersionCheck) throw 'Unmocked assessment forbidden' }
   function global:New-AzStorageContext { param($StorageAccountName,[switch]$UseConnectedAccount) throw 'Unmocked storage forbidden' }
   function global:Set-AzStorageBlobContent { param($File,$Container,$Blob,$Context,[switch]$Force) throw 'Unmocked upload forbidden' }
-  function global:Send-MtMail { param($MaesterResults,$Recipient,$UserId) throw 'Unmocked mail forbidden' }
+  function global:Send-MtMail { [CmdletBinding()] param($MaesterResults,$Recipient,$UserId,$Subject,[switch]$CreateBodyOnly) throw 'Unmocked mail forbidden' }
 }
 Describe 'Complete Azure DevOps runner assessment boundary (offline)' {
   BeforeEach {
-    $global:RuntimeAssessmentHarness = @{ Mode='good'; Installs=0; Uploads=0; Mail=0; Auth=0; Scopes=@('Directory.Read.All') }
+    $global:RuntimeAssessmentHarness = @{ Mode='good'; Installs=0; Uploads=0; Mail=0; Claims=0; Auth=0; Scopes=@('Directory.Read.All') }
     $working = Join-Path $TestDrive ([guid]::NewGuid().ToString('N'))
     $null = New-Item -ItemType Directory $working
     Push-Location $working
     $env:idToken='offline-federated-token'; $env:servicePrincipalId='offline-client'; $env:tenantId='offline-tenant'
-    $env:AGENT_TEMPDIRECTORY=$working; $env:BUILD_BUILDID='12345'; $env:MAESTER_FOLDER_DRIFT='unapproved-inherited-folder'
+    $env:AGENT_TEMPDIRECTORY=$working; $env:BUILD_BUILDID='12345'; $env:SYSTEM_TEAMPROJECTID='11111111-1111-4111-8111-111111111111'; $env:MAESTER_FOLDER_DRIFT='unapproved-inherited-folder'
     $run = @{ TenantId='offline-tenant'; SubscriptionId='offline-subscription'; ClientId='offline-client'; StorageAccountName='offlinestorage' }
     Mock Import-Module {
       if ([string]$Name -ne (Join-Path $stagedScripts 'Maester.AssessmentEvidence.psm1')) { throw 'Unexpected module import' }
@@ -51,14 +74,29 @@ Describe 'Complete Azure DevOps runner assessment boundary (offline)' {
     Mock Get-AzContext { $null }
     Mock Get-AzAccessToken { [pscustomobject]@{Token=(ConvertTo-SecureString 'offline-token' -AsPlainText -Force)} }
     Mock Connect-MgGraph { $global:RuntimeAssessmentHarness.Auth++ }
-    Mock Get-MgContext { [pscustomobject]@{Scopes=$global:RuntimeAssessmentHarness.Scopes} }
+    Mock Get-MgContext { [pscustomobject]@{Scopes=$global:RuntimeAssessmentHarness.Scopes; Environment='Global'} }
     Mock New-AzStorageContext { 'offline-context' }
     Mock Set-AzStorageBlobContent {
       $global:RuntimeAssessmentHarness.Uploads++
       if ($Container -eq 'latest') { $global:RuntimeAssessmentHarness.LatestBytes = [IO.File]::ReadAllText($File) }
       if ($global:RuntimeAssessmentHarness.Mode -eq 'publication-error') { throw 'offline publication error' }
     }
-    Mock Send-MtMail { $global:RuntimeAssessmentHarness.Mail++ }
+    Mock Invoke-WebRequest {
+      if ($Method -eq 'Head') {
+        $Uri.AbsoluteUri | Should -BeExactly 'https://offlinestorage.blob.core.windows.net/latest?restype=container'
+        return @{StatusCode=200;Headers=@{}}
+      }
+      $Uri.AbsolutePath | Should -Match '^/latest/maester-mail-dispatch/azure-devops/'
+      $Headers['If-None-Match'] | Should -BeExactly '*'
+      $Headers.Authorization | Should -BeExactly 'Bearer offline-token'
+      $global:RuntimeAssessmentHarness.Claims++
+      @{StatusCode=201;Headers=@{}}
+    }
+    Mock Send-MtMail {
+      $CreateBodyOnly | Should -BeTrue
+      $Subject | Should -BeExactly 'Maester Test Results'
+      @{ saveToSentItems = 'false' }
+    }
     Mock Invoke-Maester {
       $PassThru | Should -BeTrue
       $DisableTelemetry | Should -BeTrue
@@ -93,7 +131,7 @@ Describe 'Complete Azure DevOps runner assessment boundary (offline)' {
       if ($global:RuntimeAssessmentHarness.Mode -eq 'late-stale-junit') {
         $rawXml = '<testsuites tests="5" errors="0" failures="1" disabled="3" />'
         Set-Content (Join-Path $working 'test-results/test-results.xml') $rawXml
-      } else {
+      } elseif ($global:RuntimeAssessmentHarness.Mode -ne 'no-witness') {
         Set-Content $PesterConfiguration.TestResult.OutputPath.Value "<testsuites tests=`"5`" errors=`"$errors`" failures=`"1`" disabled=`"$disabled`" />"
       }
       $r
@@ -135,13 +173,14 @@ Describe 'Complete Azure DevOps runner assessment boundary (offline)' {
     $r.Permissions.DeclaredReadRoleCount | Should -Be 8
     $r.Assessment.Counts.TotalCount | Should -Be 5
   }
-  It 'rejects <_> before any publication, mail or successful receipt' -ForEach @('maester-error','permission-error','engine-error','core-skipped','no-report','duplicate-output') {
+  It 'rejects <_> before any publication, mail or successful receipt' -ForEach @('maester-error','permission-error','engine-error','core-skipped','no-report','duplicate-output','no-witness') {
     $global:RuntimeAssessmentHarness.Mode=$_
     $global:RuntimeAssessmentHarness.LatestBytes = 'previous private report'
     $global:RuntimeAssessmentHarness.Scopes += 'Mail.Send'
     { & (Join-Path $stagedScripts 'Invoke-MaesterAzureDevOpsRun.ps1') @run -IncludeMailSend true -MailRecipient 'recipient@example.invalid' -FailOnTestFailures false } | Should -Throw '*assessment.*'
     $global:RuntimeAssessmentHarness.Uploads | Should -Be 0
     $global:RuntimeAssessmentHarness.LatestBytes | Should -BeExactly 'previous private report'
+    $global:RuntimeAssessmentHarness.Claims | Should -Be 0
     $global:RuntimeAssessmentHarness.Mail | Should -Be 0
     Test-Path (Join-Path $global:RuntimeAssessmentHarness.OutputFolder 'assessment-evidence.json') | Should -BeFalse
     $env:MAESTER_FOLDER_DRIFT | Should -Be 'unapproved-inherited-folder'
@@ -195,9 +234,12 @@ Describe 'Complete Azure DevOps runner assessment boundary (offline)' {
     $global:RuntimeAssessmentHarness.Mode='late-stale-junit'
     $global:RuntimeAssessmentHarness.LatestBytes='previous private report'
     $env:TF_BUILD='True'
+    $global:RuntimeAssessmentHarness.Scopes += 'Mail.Send'
     $caught = $null
-    $lines = @(try { & (Join-Path $stagedScripts 'Invoke-MaesterAzureDevOpsRun.ps1') @run 6>&1 } catch { $caught = $_ })
+    $lines = @(try { & (Join-Path $stagedScripts 'Invoke-MaesterAzureDevOpsRun.ps1') @run -IncludeMailSend true -MailRecipient 'recipient@example.invalid' 6>&1 } catch { $caught = $_ })
     $global:RuntimeAssessmentHarness.Uploads | Should -Be 0
+    $global:RuntimeAssessmentHarness.Claims | Should -Be 0
+    $global:RuntimeAssessmentHarness.Mail | Should -Be 0
     $global:RuntimeAssessmentHarness.LatestBytes | Should -BeExactly 'previous private report'
     $caught.Exception.Message | Should -BeExactly 'assessment.junitInvalid'
     ($lines -join "`n") | Should -Not -Match 'variable=AssessmentReady'
@@ -237,6 +279,16 @@ Describe 'Complete Azure DevOps runner assessment boundary (offline)' {
     $global:RuntimeAssessmentHarness.Mail | Should -Be 1
     (Get-Content (Join-Path $global:RuntimeAssessmentHarness.OutputFolder 'assessment-evidence.json') -Raw | ConvertFrom-Json).Publication.Mail | Should -Be 'UpstreamUnverified'
   }
+  It 'does not resend or produce a success receipt after an uncertain email response' {
+    $global:RuntimeAssessmentHarness.Mode='mail-response-lost'
+    $global:RuntimeAssessmentHarness.Scopes += 'Mail.Send'
+    { & (Join-Path $stagedScripts 'Invoke-MaesterAzureDevOpsRun.ps1') @run -IncludeMailSend true -MailRecipient 'recipient@example.invalid' } |
+      Should -Throw '*mail.DispatchUncertain*'
+    $global:RuntimeAssessmentHarness.Claims | Should -Be 1
+    $global:RuntimeAssessmentHarness.Mail | Should -Be 1
+    Test-Path (Join-Path $global:RuntimeAssessmentHarness.OutputFolder 'assessment-evidence.json') | Should -BeFalse
+  }
+
   It 'fails a requested publication instead of emitting findings-only evidence' {
     $global:RuntimeAssessmentHarness.Mode='publication-error'
     { & (Join-Path $stagedScripts 'Invoke-MaesterAzureDevOpsRun.ps1') @run -FailOnTestFailures true } | Should -Throw '*offline publication error*'

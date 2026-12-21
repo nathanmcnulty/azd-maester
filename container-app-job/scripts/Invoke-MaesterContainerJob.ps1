@@ -36,6 +36,192 @@ function Get-PlainToken {
   finally { [System.Runtime.InteropServices.Marshal]::ZeroFreeBSTR($ssPtr) }
 }
 
+function Get-MaesterMailExecutionKey {
+  $execution = $env:CONTAINER_APP_JOB_EXECUTION_NAME
+  if ($execution -cmatch '^[a-z0-9][a-z0-9-]{0,127}\z') { $execution }
+}
+
+function Get-MaesterMailChildScript {
+  return {
+    $ErrorActionPreference = 'Stop'
+    try {
+      $request = [Console]::In.ReadToEnd() | ConvertFrom-Json -AsHashtable
+      $userId = [uri]::EscapeDataString([string]$request.UserId)
+      $secureToken = ConvertTo-SecureString -String $request.Token -AsPlainText -Force
+      $response = Invoke-WebRequest -Uri "https://graph.microsoft.com/v1.0/users/$userId/sendMail" -Method Post `
+        -Authentication Bearer -Token $secureToken -Body $request.Body -ContentType 'application/json; charset=utf-8' `
+        -SkipHttpErrorCheck -MaximumRedirection 0 -MaximumRetryCount 0 -HttpVersion 1.1 -DisableKeepAlive `
+        -ConnectionTimeoutSeconds 15 -OperationTimeoutSeconds 45 -ErrorAction Stop
+      if ($response.StatusCode -is [int] -and $response.StatusCode -eq 202) {
+        [Console]::Out.WriteLine('UpstreamUnverified')
+        exit 0
+      }
+    }
+    catch {
+      # Responses and errors may contain sensitive request details.
+    }
+    exit 1
+  }
+}
+
+function Invoke-MaesterMailChild {
+  param([string]$Executable, [string]$UserId, [string]$Token, [string]$Body)
+
+  $child = (Get-MaesterMailChildScript).ToString()
+  $process = [Diagnostics.Process]::new()
+  try {
+    $start = $process.StartInfo
+    $start.FileName = $Executable
+    foreach ($argument in @('-NoLogo', '-NoProfile', '-NonInteractive', '-EncodedCommand',
+        [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($child)))) {
+      $start.ArgumentList.Add($argument)
+    }
+    $start.UseShellExecute = $false
+    $start.RedirectStandardInput = $true
+    $start.RedirectStandardOutput = $true
+    $start.RedirectStandardError = $true
+    $start.StandardInputEncoding = [Text.UTF8Encoding]::new($false)
+    if (-not $process.Start()) { throw 'mail.workerStartFailed' }
+    $stdout = $process.StandardOutput.ReadToEndAsync()
+    $stderr = $process.StandardError.ReadToEndAsync()
+    $request = @{ UserId = $UserId; Token = $Token; Body = $Body } | ConvertTo-Json -Compress
+    $inputWrite = $process.StandardInput.WriteAsync($request)
+    if (-not $inputWrite.Wait(10000)) { throw 'mail.workerInputTimeout' }
+    $process.StandardInput.Close()
+    if (-not $process.WaitForExit(65000)) { throw 'mail.workerTimeout' }
+    if ($process.ExitCode -ne 0 -or $stderr.GetAwaiter().GetResult().Length -gt 0 -or
+        $stdout.GetAwaiter().GetResult().Trim() -cne 'UpstreamUnverified') {
+      throw 'mail.workerResponseUnverified'
+    }
+  }
+  finally {
+    # Never start a second process even if the first process produced no acknowledgement.
+    try {
+      if (-not $process.HasExited) { $process.Kill($true) }
+    }
+    catch [InvalidOperationException] {}
+    finally { $process.Dispose() }
+  }
+}
+
+function Test-MaesterMailCutover {
+  # An empty durable claim location cannot establish dispatch history for an
+  # execution that may have used the earlier archive claim and expired.
+  return $false
+}
+
+function Invoke-MaesterMailOnce {
+  param(
+    [Parameter(Mandatory)]$AssessmentResult,
+    [string]$Recipient,
+    [string]$Lane,
+    [string]$ExecutionKey,
+    [string]$StorageAccountName,
+    [string]$ClaimContainer,
+    [string]$StorageToken,
+    [scriptblock]$GetGraphToken
+  )
+
+  if ([string]::IsNullOrWhiteSpace($Recipient)) { return 'Disabled' }
+  if (-not (Test-MaesterMailCutover)) {
+    Write-Warning 'Mail dispatch is held pending reviewed cutover and legacy execution evidence.'
+    return 'CutoverHeld'
+  }
+  if ($Lane -cnotin @('automation-account','container-app-job','function-app','azure-devops') -or
+      [string]::IsNullOrWhiteSpace($ExecutionKey) -or $StorageAccountName -cnotmatch '^[a-z0-9]{3,24}\z' -or
+      $ClaimContainer -cne 'latest' -or
+      [string]::IsNullOrWhiteSpace($StorageToken)) {
+    Write-Warning 'Mail dispatch blocked because the stable execution identity or private claim authorization is unavailable.'
+    return 'DispatchBlocked'
+  }
+
+  try {
+    if ((Get-MgContext -ErrorAction Stop).Environment -cne 'Global' -or $null -eq $GetGraphToken) {
+      throw 'mail.graphEnvironmentUnverified'
+    }
+    $executable = Join-Path $PSHOME $(if ($IsWindows) { 'pwsh.exe' } else { 'pwsh' })
+    if (-not [IO.File]::Exists($executable)) { throw 'mail.workerUnavailable' }
+    $graphToken = & $GetGraphToken
+    if ($graphToken -isnot [string] -or [string]::IsNullOrWhiteSpace($graphToken)) { throw 'mail.graphTokenUnavailable' }
+    $mail = @(Send-MtMail -MaesterResults $AssessmentResult -Recipient $Recipient -UserId $Recipient `
+      -Subject 'Maester Test Results' -CreateBodyOnly -ErrorAction Stop 2>&1)
+    if ($mail.Count -ne 1 -or $mail[0] -isnot [hashtable] -or
+        [string]$mail[0].saveToSentItems -ine 'false') { throw 'mail.renderUnverified' }
+    $mail[0].saveToSentItems = $false
+    $body = ConvertTo-Json -InputObject $mail[0] -Depth 10 -Compress -ErrorAction Stop
+  }
+  catch {
+    Write-Warning 'Mail dispatch could not prepare a message for the configured Graph environment.'
+    return 'DispatchBlocked'
+  }
+
+  # The private latest container is outside the archive retention policy.
+  # The claim survives worker retries. Never release or retry the claim:
+  # a crash after creation can suppress an unsent notification.
+  $key = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData(
+      [Text.Encoding]::UTF8.GetBytes("$Lane/$ExecutionKey"))).ToLowerInvariant()
+  $containerUri = "https://$StorageAccountName.blob.core.windows.net/$ClaimContainer"
+  $uri = "$containerUri/maester-mail-dispatch/$Lane/$key.json"
+  $headers = @{
+    Authorization = "Bearer $StorageToken"
+    'x-ms-version' = '2023-11-03'
+    'x-ms-date' = [datetime]::UtcNow.ToString('R', [Globalization.CultureInfo]::InvariantCulture)
+  }
+  try {
+    $container = Invoke-WebRequest -Method Head -Uri "${containerUri}?restype=container" -Headers $headers `
+      -SkipHttpErrorCheck -MaximumRedirection 0 -MaximumRetryCount 0 -ConnectionTimeoutSeconds 15 `
+      -OperationTimeoutSeconds 45 -ErrorAction Stop
+    if ($container.StatusCode -isnot [int] -or $container.StatusCode -ne 200 -or
+        $container.Headers -isnot [Collections.IDictionary] -or
+        $container.Headers.Keys -icontains 'x-ms-blob-public-access') {
+      throw 'mail.claimContainerPrivacyUnverified'
+    }
+  }
+  catch {
+    Write-Warning 'Mail claim container privacy could not be verified. Send withheld.'
+    return 'DispatchBlocked'
+  }
+
+  $headers['x-ms-blob-type'] = 'BlockBlob'
+  $headers['If-None-Match'] = '*'
+  try {
+    $claim = Invoke-WebRequest -Method Put -Uri $uri -Headers $headers -ContentType 'application/json' `
+      -Body '{"kind":"MaesterMailDispatchClaim","version":1}' -SkipHttpErrorCheck -MaximumRedirection 0 -MaximumRetryCount 0 `
+      -TimeoutSec 60 -OperationTimeoutSeconds 60 -ErrorAction Stop
+    $claimStatus = $claim.StatusCode
+    $claimHeaders = $claim.Headers
+  }
+  catch {
+    Write-Warning 'Mail dispatch claim response is unknown. Send withheld.'
+    return 'ClaimUnverified'
+  }
+  if ($claimStatus -isnot [int] -or $claimHeaders -isnot [Collections.IDictionary]) {
+    Write-Warning 'Mail dispatch claim response has an unexpected shape. Send withheld.'
+    return 'ClaimUnverified'
+  }
+  $errorKeys = @($claimHeaders.Keys | Where-Object { $_ -is [string] -and $_ -ieq 'x-ms-error-code' })
+  $claimErrors = if ($errorKeys.Count -eq 1) { ,@($claimHeaders[$errorKeys[0]]) }
+  if ($errorKeys.Count -eq 1 -and $claimErrors.Count -eq 1 -and $claimErrors[0] -is [string] -and
+      (($claimStatus -eq 412 -and $claimErrors[0] -ceq 'ConditionNotMet') -or
+       ($claimStatus -eq 409 -and $claimErrors[0] -ceq 'BlobAlreadyExists'))) {
+    Write-Warning 'Mail dispatch was already claimed for this execution. Delivery remains unverified.'
+    return 'AlreadyClaimed'
+  }
+  if ($claimStatus -ne 201 -or $errorKeys.Count -ne 0) {
+    Write-Warning "Mail dispatch claim failed with HTTP $claimStatus. Send withheld."
+    return 'ClaimUnverified'
+  }
+
+  try {
+    Invoke-MaesterMailChild -Executable $executable -UserId $Recipient -Token $graphToken -Body $body
+  }
+  catch {
+    Write-Warning 'Mail dispatch did not confirm its response. Delivery remains unverified.'
+    return 'DispatchUncertain'
+  }
+  Write-Output 'UpstreamUnverified'
+}
+
 function Set-BlobContent {
   param(
     [Parameter(Mandatory = $true)][string]$AccountName,
@@ -364,12 +550,6 @@ $maesterInvokeParameters = @{
   PesterConfiguration = $pesterConfig
 }
 
-if (-not [string]::IsNullOrWhiteSpace($MailRecipient)) {
-  $maesterInvokeParameters['MailRecipient'] = $MailRecipient
-  $maesterInvokeParameters['MailUserId'] = $MailRecipient
-  Write-Output "Email notifications enabled for recipient: $MailRecipient"
-}
-
 Write-Output "Running Invoke-Maester from test path '$testsPath'"
 $previousDriftRoot = [Environment]::GetEnvironmentVariable('MAESTER_FOLDER_DRIFT', 'Process')
 $previousErrorActionPreference = $ErrorActionPreference
@@ -405,6 +585,7 @@ Write-Output "Maester run completed. Report generated successfully."
 # Upload results to storage
 # ──────────────────────────────────────────────
 
+$storageToken = $null
 if (-not [string]::IsNullOrWhiteSpace($StorageAccountName)) {
   $storageToken = Get-PlainToken -ResourceUrl 'https://storage.azure.com/'
   $timestamp = Get-Date -Format 'yyyy-MM-dd-HHmmss'
@@ -438,6 +619,15 @@ if (-not [string]::IsNullOrWhiteSpace($WebAppName) -and -not [string]::IsNullOrW
 }
 elseif (-not [string]::IsNullOrWhiteSpace($WebAppName)) {
   Write-Warning "WEB_APP_NAME is set to '$WebAppName' but WEB_APP_RESOURCE_GROUP_NAME is missing. Skipping Web App content publish."
+}
+
+if (-not [string]::IsNullOrWhiteSpace($MailRecipient)) {
+  $assessmentResult = @($maesterOutput | Where-Object { $null -ne $_ -and $_.PSObject.Properties['Tests'] })[0]
+  $mailState = Invoke-MaesterMailOnce -AssessmentResult $assessmentResult -Recipient $MailRecipient `
+    -Lane 'container-app-job' -ExecutionKey (Get-MaesterMailExecutionKey) `
+    -StorageAccountName $StorageAccountName -ClaimContainer $DashboardContainer -StorageToken $storageToken `
+    -GetGraphToken { Get-PlainToken -ResourceUrl 'https://graph.microsoft.com/' }
+  Write-Output "Mail dispatch: $mailState. Delivery remains unverified."
 }
 
 Write-Output "Container job finished at $(Get-Date -Format 'u')"

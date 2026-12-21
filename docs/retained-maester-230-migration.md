@@ -91,8 +91,57 @@ The existing catalog Automation validator remains job-status/stream-based.
 It does not gain the standalone job-content-bound assessment receipt protocol;
 passing offline tests is not end-to-end job-bound assessment verification.
 Reviewed setup-consent, runtime-only validation modes, new failure diagnostics,
-and native host acceptance remain separate work. Existing configured inline mail
-behavior remains opt-in through its prior setting; delivery is not proven.
+and native host acceptance remain separate work.
+
+## Optional mail dispatch
+
+Mail remains held before mail-specific token acquisition, rendering, claim
+requests or dispatch. Recipient configuration remains available. Azure DevOps
+still requires an explicit mail capability and reports `mail.CutoverHeld` when
+it is requested. Ordinary report publication keeps its assessment gates.
+
+Offline protocol tests use inert transports. The candidate claims in the
+private `latest` container using the existing Storage OAuth scope. Only a
+numeric 201 without an error code grants a fresh claim. An exact typed conflict
+suppresses replay. Claim and dispatch requests disable client retries and
+redirects. A lost response remains uncertain, and the claim is retained. A
+crash after claiming may suppress an unsent notification. An HTTP 202 leaves
+delivery unverified.
+
+### First use or migration
+
+The superseded draft used the same execution digest under
+`archive/maester-mail-dispatch/<lane>/<digest>.json`. Archive lifecycle deletes
+objects after 365 days. An absent archive marker can therefore mean an earlier
+dispatch occurred. Changing the account, claim path or deployment generation
+does not establish that an incoming execution is new.
+
+A fresh deployment can establish a boundary if its reviewed evidence binds
+the exact tenant, host incarnation, deployed source revision, accepted trigger
+and private claim account/container. It must establish that no older worker,
+queue message, schedule occurrence or pipeline retry can run under the new
+boundary. A reused deployment needs an independently established fence or a
+complete durable tombstone inventory. An archive listing cannot reconstruct
+expired claims. If older claim locations could have been used, a surviving
+claim in any of them suppresses dispatch. A denied, missing or ambiguous
+historical lookup leaves the execution held unless independent evidence has
+already excluded that execution from historical dispatch. A cutover must
+prevent older producers from writing while history is reconciled.
+
+| Lane | Evidence a future admission check needs |
+| --- | --- |
+| Azure Automation | The provider job record binds the runbook and Automation account incarnation to a job created after the fence. An opaque job GUID alone cannot establish order. |
+| Container Apps Job | The provider execution record binds the exact job incarnation and execution to a creation after the fence. Replicas use that same execution; a name prefix or replica start time cannot establish eligibility. |
+| Function timer | The actual monitored due occurrence is after the fence and comes from the bound app incarnation. A late replay can start after the fence with an older due time. |
+| Function validation | A durable request receipt binds the validation request ID to the app incarnation and issuance after the fence. A newly started worker processing a queued GUID is insufficient. |
+| Azure DevOps | The immutable build record and reviewed organization, project and definition identify a build queued after the fence. A job attempt or a copied build ID cannot establish eligibility. |
+
+The maintained mail callers do not verify these provider records or a protected
+cutover receipt through their existing scopes. None uses a caller-supplied date,
+environment toggle, resource name or successful storage probe as an admission
+decision. The production hold is enforced for both older and newer-looking
+execution keys. The offline tests exercise that hold and separately exercise
+persistent replay after modeled archive expiry. Live mail remains unqualified.
 
 ## Container assessment follow-through
 

@@ -27,8 +27,8 @@ else {
 
 }
 $configStart = $runner.IndexOf('$pesterConfig = [PesterConfiguration]@{')
-$configEnd = $runner.IndexOf("if (-not", $runner.IndexOf('$maesterInvokeParameters =', $configStart))
 $invokeStart = if ($isContainer) { $runner.IndexOf('Write-Output "Running Invoke-Maester from') } else { $runner.IndexOf('$previousDriftRoot =') }
+$configEnd = $invokeStart
 $invokeEnd = if ($isContainer) { $runner.IndexOf("Write-Output 'Invoke-Maester execution completed.'", $invokeStart) } else { $runner.IndexOf("Write-Output 'Maester assessment health verified", $invokeStart) }
 if ($configStart -lt 0 -or $configEnd -le $configStart -or $invokeStart -lt 0 -or $invokeEnd -le $invokeStart) { throw 'Production invocation blocks not found.' }
 $configBlock = [scriptblock]::Create($runner.Substring($configStart, $configEnd - $configStart))
