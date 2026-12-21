@@ -53,20 +53,22 @@
       "path": "container-app-job/Dockerfile",
       "sourceRepository": "nathanmcnulty/azd-maester-containerappjob",
       "sourceCommit": "9e8dbeb7ddc2910d6995f393a5ccee7d4a0b21e6",
-      "sha256": "8A397B2672E5DA8B39392F0066808DEBD5AE8CAF40E959A785B8C89DE9BE77F1",
+      "sha256": "AA97A22CC7BAFF67B2C94FBFD9E6A3F7A9D6840814A19C59AC4D044FFBF0F199",
       "sourceSha256": "6D05903881093F7F00B8BE6C36260D250B20C8AD3203BD21FDF71DAF2A311A72",
       "sourceMatch": false,
-      "legacyReason": "Uses the reviewed standalone PowerShell 7.6.6 build and locked module installation. The retained job still mounts its runner from Azure Files.",
-      "previousMaintainedSha256": "017D00B1BAB44B5AA3BB34802B2C2D9ECFB635C04A9FA17C1F3C2AB874E3343D"
+      "legacyReason": "Retains Maester 2.3.0 and packages only the retained runner and assessment module with the verified standalone PowerShell engine.",
+      "previousMaintainedSha256": "8A397B2672E5DA8B39392F0066808DEBD5AE8CAF40E959A785B8C89DE9BE77F1"
     },
     {
       "path": "container-app-job/infra/main.bicep",
       "sourceRepository": "nathanmcnulty/azd-maester-containerappjob",
-      "sourceCommit": "6aa18dcd359f1f175485f87082cc70cbd2816e79",
-      "sha256": "5AE1ADDD585AB30973F4482B22C8EA924F26E40F221C705D1552ADA707F20A45",
-      "sourceSha256": "A84CA9218FEF793FA00AA3AE063847DD66B2F7869E473CEB69C772BEDD7A90B9",
+      "sourceCommit": "9e8dbeb7ddc2910d6995f393a5ccee7d4a0b21e6",
+      "sha256": "CE51055404AA4ABAD6DE11AE0F6B9401C782F4F48EF095C96FCAEB3439EDBD93",
+      "sourceSha256": "47588A1367B8470EF78F419CB9EF151AEF49745198C53954FB22EDEEF03B5BDC",
       "sourceMatch": false,
-      "legacyReason": "Legacy job naming differs from standalone and exact storage/Web App binding outputs are added locally."
+      "legacyReason": "Adopts the standalone keyless runtime topology while preserving catalog names, outputs and scheduling. Pins the retained package lock in the bootstrap job template.",
+      "sourcePath": "infra/resources.bicep",
+      "previousMaintainedSha256": "5AE1ADDD585AB30973F4482B22C8EA924F26E40F221C705D1552ADA707F20A45"
     },
     {
       "path": "container-app-job/runtime-packages.lock.json",
@@ -81,26 +83,26 @@
     {
       "path": "container-app-job/scripts/Install-LockedModules.ps1",
       "sourceRepository": "nathanmcnulty/azd-maester-containerappjob",
-      "sourceCommit": "6aa18dcd359f1f175485f87082cc70cbd2816e79",
-      "sha256": "B86491E96B0F2A4BD028A4A5CDACD51797EA9443A037D0BC0755825428219066",
-      "sourceSha256": "B86491E96B0F2A4BD028A4A5CDACD51797EA9443A037D0BC0755825428219066",
+      "sourceCommit": "9e8dbeb7ddc2910d6995f393a5ccee7d4a0b21e6",
+      "sha256": "5B97FB57157AA1DCC0E37E425E89F9BDC22B672F8B46E146F1EB0A654391B783",
+      "sourceSha256": "5B97FB57157AA1DCC0E37E425E89F9BDC22B672F8B46E146F1EB0A654391B783",
       "sourceMatch": true
     },
     {
       "path": "container-app-job/scripts/Build-MaesterImage.ps1",
       "sourceRepository": "nathanmcnulty/azd-maester-containerappjob",
       "sourceCommit": "9e8dbeb7ddc2910d6995f393a5ccee7d4a0b21e6",
-      "sha256": "6DD1FDE266FD044CEA661CB2D986B7DCB779B5AA279103987C8B51965FAE351B",
+      "sha256": "CA7FA524D501462AA0E3F38022767C9E78BE4DE042F3CFB84EBFE74874CFD394",
       "sourceSha256": "D3163EED4F5A6651D2D3FDE07D79FED8089026D99B773EC4828659DC2C9966CD",
       "sourceMatch": false,
-      "legacyReason": "Uses the standalone native Dockerfile path and live ARM subscription checks. The retained helper verifies the issued management token tenant and subscription before job discovery.",
-      "previousMaintainedSha256": "F1FEFAA295FC2F364479CA758C6146AFF75BD4E162DCA48CAF34F83CE2FF0B9C"
+      "legacyReason": "Verifies the ARM token and unmounted ACR Job, rejects identity/configuration/template drift, and merge-patches only container and registry arrays.",
+      "previousMaintainedSha256": "93AB58A99FFF8D72793CD0F19E807987257B34116491700CE79B81C0727C0DB6"
     },
     {
       "path": "container-app-job/scripts/Invoke-MaesterContainerJob.ps1",
       "sourceRepository": "nathanmcnulty/azd-maester-containerappjob",
       "sourceCommit": "6aa18dcd359f1f175485f87082cc70cbd2816e79",
-      "sha256": "8F80773B4E6A06FB4E127C9FC6B786A6313BBA92E4D6CFBFC8C71BA454E4EEB7",
+      "sha256": "9C5D5ED0CFE5F5DADFD7CEBCE5ABB9225E77BD96C673F8289FF26BB2070ABF33",
       "sourceSha256": "A8C3E65384D71B55E843CBF39C16F87680A960364FABA2B95CDC2255436ADD73",
       "sourceMatch": false,
       "previousMaintainedSha256": "A8C3E65384D71B55E843CBF39C16F87680A960364FABA2B95CDC2255436ADD73",
@@ -488,6 +490,52 @@
       "sourceSha256": "BC6D8AA8C0ABE2D3392A0B6F114564CA1F964156462B2F445914145D22343358",
       "sourceMatch": false,
       "legacyReason": "Shares the verified setup client, account, and historical receipt handling of the separately maintained retained Function and Automation copies."
+    },
+    {
+      "path": "container-app-job/scripts/Get-MaesterRuntimeBundle.ps1",
+      "sourceRepository": "nathanmcnulty/azd-maester-containerappjob",
+      "sourceCommit": "9e8dbeb7ddc2910d6995f393a5ccee7d4a0b21e6",
+      "sha256": "3CF43FE2403CDABC221D339C81EFBE00B79C84C129363E5700E2CAAC44FBE04A",
+      "sourceSha256": "B8934F8451913B35CDF19CE640E321BE7CA91291DC8CF5DDC085F54C76302A86",
+      "sourceMatch": false,
+      "legacyReason": "Validates the exact retained package lock before extracting only retained runner files."
+    },
+    {
+      "path": "container-app-job/scripts/Start-MaesterContainerJob.sh",
+      "sourceRepository": "nathanmcnulty/azd-maester-containerappjob",
+      "sourceCommit": "9e8dbeb7ddc2910d6995f393a5ccee7d4a0b21e6",
+      "sha256": "089A4BC5A4F65C8984279375CB0AFD0DE59BF3EA7967015618E43420CEA7E451",
+      "sourceSha256": "2D8674AC37456D4FEA34684523CC06971C899DD584A50044A54ACB8A037F270A",
+      "sourceMatch": false,
+      "legacyReason": "Retains the exact engine validation and isolation while allowing only the retained assessment entrypoint."
+    },
+    {
+      "path": "container-app-job/scripts/Start-MaesterRuntimeBootstrap.sh",
+      "sourceRepository": "nathanmcnulty/azd-maester-containerappjob",
+      "sourceCommit": "9e8dbeb7ddc2910d6995f393a5ccee7d4a0b21e6",
+      "sha256": "A5B6A5C4B40C1B07A64090B35383B5D77D161CF56A6859E5B73A44C2F4E9B9CD",
+      "sourceSha256": "A5B6A5C4B40C1B07A64090B35383B5D77D161CF56A6859E5B73A44C2F4E9B9CD",
+      "sourceMatch": true
+    },
+    {
+      "path": "container-app-job/scripts/Maester-RuntimeFiles.psm1",
+      "sourceRepository": "nathanmcnulty/azd-maester-containerappjob",
+      "sourceCommit": "9e8dbeb7ddc2910d6995f393a5ccee7d4a0b21e6",
+      "sha256": "EB0E76E2618BC35D46E2641B7D26CBD21371A7E5CB37DB67E8ECF70DADEF7F62",
+      "sourceSha256": "3EC0575BAAC5C46D3220E9EE2C7DE7A8C50B8D405C3C53EE0E92F77EC75DE4B1",
+      "sourceMatch": false,
+      "legacyReason": "Publishes approved staged bytes and binds pin activation to the reviewed Manual Job configuration and exact template.",
+      "previousMaintainedSha256": "43B5F351499E61B64E1FCDB01B4E6781B8DAD6C6F9FD71E84AD08A0FBC548FFC"
+    },
+    {
+      "path": "container-app-job/scripts/Maester-KeylessMigration.psm1",
+      "sourceRepository": "nathanmcnulty/azd-maester-containerappjob",
+      "sourceCommit": "9e8dbeb7ddc2910d6995f393a5ccee7d4a0b21e6",
+      "sha256": "BEA2E50F09123DCF1257444F4F5A7E5B7F71A4AC85B90BF801E15947473CFFE8",
+      "sourceSha256": "1AF8789CCF382EC1E15A8333D7FF5BF7248871CE5C2352D642A71DB1CB641FA9",
+      "sourceMatch": false,
+      "previousMaintainedSha256": "1AF8789CCF382EC1E15A8333D7FF5BF7248871CE5C2352D642A71DB1CB641FA9",
+      "legacyReason": "Requires typed resource-group absence and positive existing-group inventory for publication and receipt migration."
     }
   ],
   "localFiles": [
@@ -545,6 +593,21 @@
       "path": "function-app/scripts/Run-AzdPreProvision.ps1",
       "sha256": "AAF4AED57F125E0BA87C1A97725FFEA29132A0BD450FBFB3E542CD36F8115867",
       "reason": "Legacy preprovision checks the selected azd environment before invoking the pinned wizard. Requires PowerShell 7.6."
+    },
+    {
+      "path": "container-app-job/scripts/Publish-RetainedMaesterRuntime.ps1",
+      "sha256": "C1B00F28456FC80862852DE587BB23C4827842F82A066A3D80B0C17373134095",
+      "reason": "Separate plan-bound keyless publication for the retained catalog. Never grants access or enables provisioning."
+    },
+    {
+      "path": "container-app-job/scripts/Maester-ReceiptMigration.psm1",
+      "sha256": "8F3B3C57E32D2F3868F495344047DF99DF35ADD4DA02BE4A9F843537AA3020B9",
+      "reason": "Validates canonical ownership receipt schema and preserves original inventory when preparing a reviewed successor."
+    },
+    {
+      "path": "container-app-job/scripts/Migrate-RetainedMaesterOwnershipReceipt.ps1",
+      "sha256": "F5EA358342B3176A45DE151025AC83F585B468C9CE4AD0815945C39E752E07A1",
+      "reason": "Uses read-only live keyless inventory and writes a separately approved candidate without replacing the predecessor."
     }
   ]
 }

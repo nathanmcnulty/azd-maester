@@ -120,18 +120,14 @@ dependency image from [standalone #75](https://github.com/nathanmcnulty/azd-maes
 The build script adopts the [native Dockerfile path from #78](https://github.com/nathanmcnulty/azd-maester-containerappjob/pull/78),
 revalidates subscription state before the remote build and job update, and
 verifies the management token against the selected tenant and subscription.
-The catalog still mounts its runner via Azure Files and uses Maester 2.3.0.
-The assessment runner already captures emitted errors before publication, which
-covers the failure fixed independently in [standalone #77](https://github.com/nathanmcnulty/azd-maester-containerappjob/pull/77).
+The follow-on [retained keyless candidate](../container-app-job/docs/keyless-runtime-delivery.md)
+replaces the template's Shared Key environment registration and job mount. The
+candidate retains Maester 2.3.0. The assessment runner already captures emitted
+errors before publication, which covers the failure fixed independently in
+[standalone #77](https://github.com/nathanmcnulty/azd-maester-containerappjob/pull/77).
 
-The retained no-ACR template still selects Mariner and calls
-`storageAccount.listKeys()` for the environment's Azure Files share. The
-standalone Azure PowerShell image is a bootstrap interpreter whose separate
-PowerShell 7.6.6 engine comes from a verified private bundle. Its [keyless
-delivery](https://github.com/nathanmcnulty/azd-maester-containerappjob/blob/9e8dbeb7ddc2910d6995f393a5ccee7d4a0b21e6/docs/keyless-runtime-migration.md)
-uses a distinct storage, publisher, and managed identity contract. Applying
-the standalone Shared Key prohibition to the current retained template would
-break the required mount. A coordinated delivery migration and native
-qualification remain prerequisites to lifting the hold. The staged ACR recipe
-still needs a build and native startup with the retained mount, 2.3.0 modules,
-workload identity, private report publication, rollback, and owned cleanup.
+The retained provisioning hold remains in place. Existing catalog resources and
+ownership receipts require their own reviewed migration and recovery plan. The
+new Blob and ACR delivery paths require native startup, exact identity and
+publisher access, private assessment/report readback, rollback, and owned
+cleanup before the hold can be reconsidered.
