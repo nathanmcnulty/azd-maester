@@ -1,20 +1,25 @@
 # MCAT-003: optional custom-test package design
 
-This is a source-only design assessment at catalog revision
-`d232b49e5d727cb8427004bd798dcd6385ddedfe`, not implemented custom-test support.
+The [standalone verification matrix](standalone-migration-verification.md)
+records the current package support. The selector and runtime observations below
+describe the original discovery snapshots.
+
+The discovery assessed catalog revision
+`d232b49e5d727cb8427004bd798dcd6385ddedfe` and scoped implementation to the
+standalone hosts.
 [Issue #8](https://github.com/nathanmcnulty/azd-maester/issues/8) remains open as
 the functional request and implementation gate. Its proposed `shared/custom-tests`
-folder and storage-backed loading are not wired into the current runners.
+folder and storage-backed loading are not wired into the runners at the discovery revisions.
 
 The catalog's [migration contract](https://github.com/nathanmcnulty/azd-maester/blob/d232b49e5d727cb8427004bd798dcd6385ddedfe/README.md#L9-L43)
 routes future implementation to the four standalone hosts. This document records
 one common proposed contract; it does not change those host backlogs, the retained
 legacy folders, component locks, IaC, permissions, defaults or runtime publishers.
 
-## Current compatibility matrix
+## Discovery compatibility matrix
 
-Fresh published source was inspected for all four standalone hosts. All use
-pinned Maester 2.2.0 and locate embedded `maester-tests` first, then `tests` under
+At the discovery revisions, all four standalone hosts pinned Maester 2.2.0 and
+located embedded `maester-tests` first, then `tests` under
 the selected module root. Absence of embedded tests fails rather than discovering
 an ambient custom folder. None has a custom-test package input or an existing
 `shared/custom-tests`/`Custom` tree. Retained catalog copies have the same selectors.
@@ -35,15 +40,10 @@ describes a newer release; compatibility here is grounded in
 whose Path is a string and whose [test discovery is recursive](https://github.com/maester365/maester/blob/c657a4b8a24267ccd795edb0c7db402e0d440e3b/powershell/public/Invoke-Maester.ps1#L419-L445).
 Do not assume multiple Path values or upgrade Maester/Pester as part of this feature.
 
-New implementation and validation target PowerShell 7.6 or later only. Current
-Automation/Function IaC still names 7.4; those existing settings are a rollout gap,
-not a request to test or support that version. The Container image pin and
-pipeline runtime also need explicit 7.6+ verification before rollout. Local
-7.6.6 tests and Bicep compilation do not prove a hosted runtime's version or
-regional provider support. Azure Automation 7.6 availability is unverified by
-this assessment: future adoption must prove supported 7.6+ runtime configuration
-for each selected host without a lower-version fallback. This assessment leaves
-all existing runtime metadata untouched.
+Implementation and validation target PowerShell 7.6 or later. The discovery
+snapshots named 7.4 in Automation and Function IaC. Each host qualification must
+record the actual runtime and package versions for the deployed target. Local
+PowerShell and Bicep checks cover source and package behavior.
 
 ## Proposed default-off package contract
 
@@ -123,8 +123,8 @@ Implementation acceptance, to be tracked in host backlogs under open issue #8:
    verification, unexpected permissions and missing package input; no custom
    code runs when verification fails. A positive inert package proves selection
    and discovery independently of a live tenant.
-3. Review actual Maester 2.2.0 execution and reporting with a deliberately inert
-   package first, on PowerShell 7.6+. Then independently review one selected host
+3. Review actual execution and reporting under each host's locked Maester and
+   Pester versions with a deliberately inert package on PowerShell 7.6+. Then independently review one selected host
    before a separately authorized disposable live pilot. Do not run all four
    hosts, provision storage, publish images, change schedules or send results from
    this design assessment.
@@ -133,10 +133,9 @@ Implementation acceptance, to be tracked in host backlogs under open issue #8:
    target identity, cleanup and rollback separately. Expand to remaining hosts
    only after their own adapter/evidence review; no production rollout is inferred.
 
-This assessment may complete MCAT-003's feature-design acceptance. The functional
-feature remains unimplemented; issue #8 stays open and future implementation
-belongs in the canonical host backlogs. Neither a completed assessment nor a
-successful local suite authorizes deployment or custom code execution.
+This assessment covers MCAT-003's feature-design acceptance. Issue #8 stays open
+while the canonical hosts qualify approved packages. Deployment and execution of
+custom code require separate authorization.
 
 ## Assessment validation
 
@@ -144,8 +143,7 @@ Private hash-bound captures preserve the exact four standalone selectors,
 backlogs, READMEs and complete trees, plus upstream Maester 2.2.0 source. Isolated
 actual selector AST proofs test preferred embedded selection, fallback selection
 and refusal with only ambient custom tests for all four hosts (12 cases), without
-invoking Maester, executing placeholder test code or authenticating. These prove
-the current baseline, not the proposed package verifier or feature.
+invoking Maester, executing placeholder test code or authenticating. These checks establish the historical default selector behavior.
 
 The existing registered offline validation remains the root plus all four host
 Pester suites, Bicep 0.46.1 builds of all four templates, and repository-wide
