@@ -313,7 +313,7 @@
       "priority": "P2",
       "status": "proposed",
       "wave": 4,
-      "problem": "Discovery is complete but the requested provider remains unimplemented. Future host code belongs in canonical standalone repositories, not retained catalog folders.",
+      "problem": "Caddy preparation is staged in standalone drafts. Signed image provenance and native authorization, publication and lifecycle acceptance remain open.",
       "scope": [
         "docs/backlog.json",
         "docs/backlog.md",
@@ -336,9 +336,12 @@
         "docs/report-viewer-design.md",
         "https://github.com/nathanmcnulty/azd-maester-azureautomation/blob/main/docs/backlog.json",
         "https://github.com/nathanmcnulty/azd-maester-containerappjob/blob/main/docs/backlog.json",
-        "https://github.com/nathanmcnulty/azd-maester-functionapp/blob/main/docs/backlog.json"
+        "https://github.com/nathanmcnulty/azd-maester-functionapp/blob/main/docs/backlog.json",
+        "docs/standalone-migration-verification.md"
       ],
-      "evidence": [],
+      "evidence": [
+        "Reference #213 supplies locked Caddy 0.2.2 source. Container #85, Function #64 and Automation #67 are draft consumers. Reference #129 records the promotion hold."
+      ],
       "blocker": null,
       "claim": null
     },
@@ -349,7 +352,7 @@
       "priority": "P2",
       "status": "proposed",
       "wave": 4,
-      "problem": "Discovery is complete but the requested provider remains unimplemented. Future host code belongs in canonical standalone repositories, not retained catalog folders.",
+      "problem": "Container Apps Job and Function have merged SWA preparation and lifecycle source. Automation preparation and all three provider qualifications remain open.",
       "scope": [
         "docs/backlog.json",
         "docs/backlog.md",
@@ -372,9 +375,12 @@
         "docs/report-viewer-design.md",
         "https://github.com/nathanmcnulty/azd-maester-azureautomation/blob/main/docs/backlog.json",
         "https://github.com/nathanmcnulty/azd-maester-containerappjob/blob/main/docs/backlog.json",
-        "https://github.com/nathanmcnulty/azd-maester-functionapp/blob/main/docs/backlog.json"
+        "https://github.com/nathanmcnulty/azd-maester-functionapp/blob/main/docs/backlog.json",
+        "docs/standalone-migration-verification.md"
       ],
-      "evidence": [],
+      "evidence": [
+        "Container #80 and Function #70 merged source independently of native acceptance. Automation #77 is a draft. The standalone verifier checks both merged consumers against the exact shared Reference SWA source and runs their maintained offline fixtures."
+      ],
       "blocker": null,
       "claim": null
     },
@@ -412,10 +418,12 @@
         "https://github.com/nathanmcnulty/azd-maester-azureautomation/issues/42",
         "https://github.com/nathanmcnulty/azd-maester-functionapp/issues/38",
         "https://github.com/nathanmcnulty/azd-maester-functionapp/issues/42",
-        "https://github.com/nathanmcnulty/azd-maester-azuredevops/issues/32"
+        "https://github.com/nathanmcnulty/azd-maester-azuredevops/issues/32",
+        "docs/standalone-migration-verification.md"
       ],
       "evidence": [
-        "2026-12-15 GitHub and repository readback verified Container Apps Job adapter on main, and exact Automation #61, Function #56 and Azure DevOps #26 draft source. Automation #38 and Function #38 are closed source issues. The four native qualification issues remain open."
+        "2026-12-15 GitHub and repository readback verified Container Apps Job adapter on main, and exact Automation #61, Function #56 and Azure DevOps #26 draft source. Automation #38 and Function #38 are closed source issues. The four native qualification issues remain open.",
+        "The standalone verification matrix records Container main with the merged #82 execution guard and Azure DevOps main with the opt-in runner. Function and Automation keep their enabled adapters in drafts. Native acceptance remains open on all four hosts."
       ],
       "blocker": "The selected native targets, approved synthetic input and privacy packets, and host execution, report access, rollback and cleanup evidence remain outstanding."
     },
