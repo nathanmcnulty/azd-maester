@@ -55,6 +55,7 @@ Describe 'Complete Azure DevOps runner assessment boundary (offline)' {
     Mock New-AzStorageContext { 'offline-context' }
     Mock Set-AzStorageBlobContent {
       $global:RuntimeAssessmentHarness.Uploads++
+      if ($Container -eq 'latest') { $global:RuntimeAssessmentHarness.LatestBytes = [IO.File]::ReadAllText($File) }
       if ($global:RuntimeAssessmentHarness.Mode -eq 'publication-error') { throw 'offline publication error' }
     }
     Mock Send-MtMail { $global:RuntimeAssessmentHarness.Mail++ }
@@ -70,6 +71,12 @@ Describe 'Complete Azure DevOps runner assessment boundary (offline)' {
       $r = New-TestAssessmentResult $Path
       $r | Add-Member OutputFiles ([pscustomobject]@{OutputHtmlFile=$report})
       switch ($global:RuntimeAssessmentHarness.Mode) {
+        'emitted-authorization-error' {
+          Write-Error -Message 'Synthetic entitlement management request forbidden' -ErrorId Authorization_RequestDenied -ErrorAction Continue
+        }
+        'handled-error' {
+          try { Write-Error 'Synthetic internally handled test control flow' -ErrorAction Stop } catch {}
+        }
         'maester-error' { $r.Tests[0].Result='Error'; $r.PassedCount=0; $r.ErrorCount=1 }
         'permission-error' { $r.Tests[1].ErrorRecord=@([pscustomobject]@{FullyQualifiedErrorId='Authorization_RequestDenied'}) }
         'core-skipped' { $r.Tests[0].Result='Skipped'; $r.PassedCount=0; $r.SkippedCount=2 }
@@ -127,6 +134,26 @@ Describe 'Complete Azure DevOps runner assessment boundary (offline)' {
     Test-Path (Join-Path $working 'test-results/assessment-evidence.json') | Should -BeFalse
     $env:MAESTER_FOLDER_DRIFT | Should -Be 'unapproved-inherited-folder'
   }
+  It 'preserves the last-good report when Maester emits an authorization error alongside valid evidence' {
+    $global:RuntimeAssessmentHarness.Mode = 'emitted-authorization-error'
+    $global:RuntimeAssessmentHarness.LatestBytes = 'previous private report'
+    $caught = $null
+    try { & (Join-Path $stagedScripts 'Invoke-MaesterAzureDevOpsRun.ps1') @run 2>$null | Out-Null }
+    catch { $caught = $_ }
+    $global:RuntimeAssessmentHarness.LatestBytes | Should -BeExactly 'previous private report'
+    $global:RuntimeAssessmentHarness.Uploads | Should -Be 0
+    $caught.Exception.Message | Should -BeExactly 'assessment.invocationErrors'
+    Test-Path (Join-Path $working 'test-results/assessment-evidence.json') | Should -BeFalse
+  }
+
+  It 'publishes genuine policy findings when test control flow handles an internal error' {
+    $global:RuntimeAssessmentHarness.Mode = 'handled-error'
+    $null = & (Join-Path $stagedScripts 'Invoke-MaesterAzureDevOpsRun.ps1') @run
+    $global:RuntimeAssessmentHarness.Uploads | Should -Be 2
+    $r = Get-Content (Join-Path $working 'test-results/assessment-evidence.json') -Raw | ConvertFrom-Json
+    $r.Assessment.Counts.FailedCount | Should -Be 1
+  }
+
   It 'uses fresh fixed outputs rather than accepting an old HTML report' {
     $null = New-Item -ItemType Directory (Join-Path $working 'test-results')
     Set-Content (Join-Path $working 'test-results/assessment.html') 'old report'
