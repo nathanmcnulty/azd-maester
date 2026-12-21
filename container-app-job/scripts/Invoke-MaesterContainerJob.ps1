@@ -1,6 +1,6 @@
 #Requires -Version 7.6
 # Invoke-MaesterContainerJob.ps1
-# Runner script for the Container App Job. Mounted via Azure Files volume.
+# Runner delivered in the verified Blob bundle or digest-pinned ACR image.
 # Reads configuration from environment variables set on the Container App Job.
 
 # Use 'Continue' globally so that test framework errors (Pester/Maester) do not

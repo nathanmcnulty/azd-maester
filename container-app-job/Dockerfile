@@ -25,4 +25,6 @@ COPY runtime-packages.lock.json /tmp/runtime-packages.lock.json
 COPY scripts/Install-LockedModules.ps1 /tmp/Install-LockedModules.ps1
 RUN $ErrorActionPreference = 'Stop'; & /tmp/Install-LockedModules.ps1 -LockPath /tmp/runtime-packages.lock.json
 
-# The retained job mounts its reviewed runner at /mnt/scripts.
+COPY scripts/Invoke-MaesterContainerJob.ps1 scripts/Maester.AssessmentEvidence.psm1 scripts/Start-MaesterContainerJob.sh /opt/maester/
+COPY runtime-packages.lock.json /opt/maester/runtime-packages.lock.json
+CMD ["/bin/sh", "/opt/maester/Start-MaesterContainerJob.sh", "acr"]

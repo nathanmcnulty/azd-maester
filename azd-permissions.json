@@ -55,13 +55,32 @@
       "phase": "runtime",
       "feature": "container-app-job",
       "defaultEnabled": true,
-      "scope": "Report storage account for the selected host",
-      "rationale": "The retained Container Apps job template grants its managed identity blob access on that template’s report storage account.",
+      "scope": "Archive and latest Blob containers for the selected host",
+      "rationale": "The retained job can publish reports only to its archive and latest containers through these direct template assignments.",
       "evidenceState": "code",
       "evidence": [
         {
           "path": "container-app-job/infra/main.bicep",
-          "sha256": "cd32158803eac03ea7faefac0afb7f491a006f07831d785d2c77ea98fafb1b4e",
+          "sha256": "2d68b4576cfdd26da375ab26f7694bd83d558433bcc9418c9b56993630357e97",
+          "documentationUrl": "https://learn.microsoft.com/azure/role-based-access-control/built-in-roles/storage"
+        }
+      ]
+    },
+    {
+      "resource": "https://management.azure.com",
+      "kind": "azure-rbac",
+      "permission": "Storage Blob Data Reader",
+      "principal": "container-app-job-managed-identity",
+      "phase": "runtime",
+      "feature": "container-app-job-runtime-bundle",
+      "defaultEnabled": true,
+      "scope": "Private runtime Blob container for the selected host",
+      "rationale": "The Blob bootstrap can read immutable runtime bundles but receives no write grant. This role is omitted when ACR is selected.",
+      "evidenceState": "code",
+      "evidence": [
+        {
+          "path": "container-app-job/infra/main.bicep",
+          "sha256": "2d68b4576cfdd26da375ab26f7694bd83d558433bcc9418c9b56993630357e97",
           "documentationUrl": "https://learn.microsoft.com/azure/role-based-access-control/built-in-roles/storage"
         }
       ]
@@ -80,7 +99,7 @@
       "evidence": [
         {
           "path": "container-app-job/infra/main.bicep",
-          "sha256": "cd32158803eac03ea7faefac0afb7f491a006f07831d785d2c77ea98fafb1b4e"
+          "sha256": "2d68b4576cfdd26da375ab26f7694bd83d558433bcc9418c9b56993630357e97"
         },
         {
           "path": "container-app-job/infra/vendor/Azd.MaesterReportWebApp/maester-report-webapp.bicep",
@@ -145,7 +164,7 @@
       "evidence": [
         {
           "path": "container-app-job/infra/main.bicep",
-          "sha256": "cd32158803eac03ea7faefac0afb7f491a006f07831d785d2c77ea98fafb1b4e",
+          "sha256": "2d68b4576cfdd26da375ab26f7694bd83d558433bcc9418c9b56993630357e97",
           "documentationUrl": "https://learn.microsoft.com/azure/role-based-access-control/built-in-roles/containers"
         }
       ]

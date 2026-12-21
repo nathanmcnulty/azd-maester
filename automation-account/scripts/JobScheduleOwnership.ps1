@@ -371,7 +371,7 @@ function ConvertTo-MaesterCanonicalJson {
 }
 
 function ConvertTo-MaesterJobSchedulePropertiesJson {
-  param([Parameter(Mandatory)]$Properties)
+  param([Parameter(Mandatory)]$Properties, [switch]$OmitParameterValues)
 
   # Observed GET/list responses use {} and null for no supplied parameters.
   # Copy only the outer bag: never alter raw evidence or nested parameter values.
@@ -385,10 +385,10 @@ function ConvertTo-MaesterJobSchedulePropertiesJson {
   else { throw 'Automation association properties must be an object.' }
   if ($copy.Contains('parameters')) {
     $parameters = $copy['parameters']
-    if ($null -eq $parameters) { $copy['parameters'] = @{} }
-    elseif ($parameters -isnot [System.Collections.IDictionary] -and $parameters -isnot [pscustomobject]) {
+    if ($null -ne $parameters -and $parameters -isnot [System.Collections.IDictionary] -and $parameters -isnot [pscustomobject]) {
       throw 'Automation association parameters must be an object or null.'
     }
+    if ($null -eq $parameters -or $OmitParameterValues) { $copy['parameters'] = @{} }
   }
   return ConvertTo-MaesterCanonicalJson $copy
 }

@@ -3,7 +3,8 @@ Describe 'Retained Function source publication approval' {
     $deploy = Join-Path (Split-Path $PSScriptRoot -Parent) 'scripts/Deploy-FunctionCode.ps1'
     $harnessPath = Join-Path $TestDrive 'publication-harness.ps1'
     @'
-param([string]$Package, [string]$Approval)
+param([string]$Package, [string]$Approval, [string]$Plan = 'FC1')
+$ErrorActionPreference = 'Stop'
 function global:az {
   $global:LASTEXITCODE = 0
   $command = $args -join ' '
@@ -28,7 +29,7 @@ $arguments = @{
   SubscriptionId = '11111111-1111-4111-8111-111111111111'
   TenantId = '22222222-2222-4222-8222-222222222222'
   ResourceGroupName = 'rg-test'; FunctionAppName = 'func-test'
-  PreparedPackagePath = $Package; DeploymentTimeoutSeconds = 10
+  PreparedPackagePath = $Package; DeploymentTimeoutSeconds = 10; Plan = $Plan
 }
 if ($Approval) {
   $arguments.Apply = $true
@@ -43,6 +44,66 @@ if ($result) { 'FUNCTION_TEST_PLAN=' + ($result | ConvertTo-Json -Depth 20 -Comp
 Add-Content -LiteralPath $env:FUNCTION_TEST_UPLOAD_LOG -Value ($args -join ' ')
 exit 1
 '@ | Set-Content -LiteralPath $fakeAz
+
+    function Set-PreparedArchiveModes {
+      param([string]$Path, [int]$FileAttributes, [int]$DirectoryAttributes, [byte]$Creator = 3, [switch]$Zip64)
+      $archive = [IO.Compression.ZipFile]::Open($Path, [IO.Compression.ZipArchiveMode]::Update)
+      try {
+        $archive.GetEntry('fixture.txt').ExternalAttributes = $FileAttributes
+        $archive.CreateEntry('fixture/').ExternalAttributes = $DirectoryAttributes
+      }
+      finally { $archive.Dispose() }
+
+      # Mark both headers explicitly so these fixtures have the same meaning on every authoring OS.
+      $stream = [IO.File]::Open($Path, [IO.FileMode]::Open, [IO.FileAccess]::ReadWrite)
+      $reader = [IO.BinaryReader]::new($stream, [Text.Encoding]::UTF8, $true)
+      $writer = [IO.BinaryWriter]::new($stream, [Text.Encoding]::UTF8, $true)
+      try {
+        $footer = $stream.Length - 22
+        $stream.Position = $footer + 10
+        $count = $reader.ReadUInt16()
+        $size = $reader.ReadUInt32()
+        $offset = $reader.ReadUInt32()
+        $stream.Position = $offset
+        for ($index = 0; $index -lt $count; $index++) {
+          $header = $stream.Position
+          $stream.Position = $header + 5
+          $writer.Write($Creator)
+          $stream.Position = $header + 28
+          $length = [int]$reader.ReadUInt16() + [int]$reader.ReadUInt16() + [int]$reader.ReadUInt16()
+          $stream.Position = $header + 46 + $length
+        }
+        if ($Zip64) {
+          $stream.Position = $footer
+          $writer.Write([uint32]0x06064b50)
+          $writer.Write([uint64]44)
+          $writer.Write([uint32]0)
+          $writer.Write([uint64]0)
+          $writer.Write([uint64]$count)
+          $writer.Write([uint64]$count)
+          $writer.Write([uint64]$size)
+          $writer.Write([uint64]$offset)
+          $writer.Write([uint32]0x07064b50)
+          $writer.Write([uint32]0)
+          $writer.Write([uint64]$footer)
+          $writer.Write([uint32]1)
+          $writer.Write([uint32]0x06054b50)
+          $writer.Write([uint32]0)
+          $writer.Write([uint32]::MaxValue)
+          $writer.Write([uint32]::MaxValue)
+          $writer.Write([uint32]::MaxValue)
+          $writer.Write([uint16]0)
+        }
+      }
+      finally {
+        $writer.Dispose()
+        $reader.Dispose()
+        $stream.Dispose()
+      }
+    }
+
+    $consentModule = Join-Path (Split-Path $deploy -Parent) 'vendor/Azd.MaesterHooks/Maester-ConsentPlan.psm1'
+    Import-Module $consentModule -Prefix Fixture
   }
 
   BeforeEach {
@@ -103,5 +164,56 @@ exit 1
       [IO.File]::GetUnixFileMode($retained[0].FullName) | Should -Be ([IO.UnixFileMode]'UserRead,UserWrite,UserExecute')
     }
     (Get-FileHash -LiteralPath (Join-Path $retained[0].FullName 'approved.zip')).Hash | Should -Be (Get-FileHash -LiteralPath $zip).Hash
+  }
+
+  It 'rejects <Name> during FC1 planning and when applying a legacy exact approval' -ForEach @(
+    @{ Name = 'owner-only files'; File = 0x8180; Directory = 0x41ed }
+    @{ Name = 'group-only readable files'; File = 0x81a0; Directory = 0x41ed }
+    @{ Name = 'untraversable directories'; File = 0x81a4; Directory = 0x41e4 }
+    @{ Name = 'explicit zero Unix permissions'; File = 0x8000; Directory = 0x41ed }
+    @{ Name = 'Unix creator with a zero mode word'; File = 0; Directory = 0 }
+  ) {
+    Set-PreparedArchiveModes -Path $zip -FileAttributes ($File -shl 16) -DirectoryAttributes (($Directory -shl 16) -bor 0x10)
+    $digest = (Get-FileHash -LiteralPath $zip).Hash.ToLowerInvariant()
+    $legacyPlan = New-FixtureMaesterConsentPlan -TenantId $plan.tenantId -PrincipalObjectId $plan.principalObjectId `
+      -Capability $plan.capability -ManifestVersion $plan.manifestVersion -ManifestSha256 $digest `
+      -Desired $plan.desired -Missing $plan.missing `
+      -Details @{ resourceId = $plan.details.resourceId; packagePath = $zip; packageSha256 = $digest }
+
+    $result = & pwsh -NoLogo -NoProfile -File $harnessPath -Package $zip 2>&1
+    $planningExit = $LASTEXITCODE
+    $apply = & pwsh -NoLogo -NoProfile -File $harnessPath -Package $zip -Approval $legacyPlan.planHash 2>&1
+    $applyExit = $LASTEXITCODE
+    $planningExit | Should -Be 1
+    $result -join "`n" | Should -Match 'The prepared FC1 ZIP contains an entry'
+    $applyExit | Should -Be 1
+    $apply -join "`n" | Should -Match 'The prepared FC1 ZIP contains an entry'
+    Test-Path -LiteralPath $env:FUNCTION_TEST_UPLOAD_LOG | Should -BeFalse
+    @(Get-ChildItem -LiteralPath $env:TEMP -Directory -Filter 'maester-function-approved-*').Count | Should -Be 0
+    (Get-FileHash -LiteralPath $zip).Hash.ToLowerInvariant() | Should -BeExactly $digest
+  }
+
+  It 'preserves approved bytes for <Name>' -ForEach @(
+    @{ Name = 'readable Unix FC1'; PlanName = 'FC1'; File = (0x81a4 -shl 16); Directory = ((0x41ed -shl 16) -bor 0x10); Creator = 3; Zip64 = $false }
+    @{ Name = 'DOS attributes without Unix modes'; PlanName = 'FC1'; File = 0x20; Directory = 0x10; Creator = 0; Zip64 = $false }
+    @{ Name = 'DOS attributes with a ZIP64 footer'; PlanName = 'FC1'; File = 0x20; Directory = 0x10; Creator = 0; Zip64 = $true }
+    @{ Name = 'the existing B1 mode path'; PlanName = 'B1'; File = (0x8180 -shl 16); Directory = ((0x41c0 -shl 16) -bor 0x10); Creator = 3; Zip64 = $false }
+  ) {
+    Set-PreparedArchiveModes -Path $zip -FileAttributes $File -DirectoryAttributes $Directory -Creator $Creator -Zip64:$Zip64
+    $digest = (Get-FileHash -LiteralPath $zip).Hash
+    $result = & pwsh -NoLogo -NoProfile -File $harnessPath -Package $zip -Plan $PlanName 2>&1
+    $LASTEXITCODE | Should -Be 0 -Because ($result -join "`n")
+    $receipt = @($result | Where-Object { $_ -like 'FUNCTION_TEST_PLAN=*' })
+    $receipt.Count | Should -Be 1
+    $approval = ($receipt[0].Substring('FUNCTION_TEST_PLAN='.Length) | ConvertFrom-Json).planHash
+
+    $apply = & pwsh -NoLogo -NoProfile -File $harnessPath -Package $zip -Plan $PlanName -Approval $approval 2>&1
+    $LASTEXITCODE | Should -Be 1
+    $apply -join "`n" | Should -Match 'did not confirm completion'
+    @(Get-Content -LiteralPath $env:FUNCTION_TEST_UPLOAD_LOG).Count | Should -Be 1
+    $retained = @(Get-ChildItem -LiteralPath $env:TEMP -Directory -Filter 'maester-function-approved-*')
+    $retained.Count | Should -Be 1
+    (Get-FileHash -LiteralPath (Join-Path $retained[0].FullName 'approved.zip')).Hash | Should -BeExactly $digest
+    (Get-FileHash -LiteralPath $zip).Hash | Should -BeExactly $digest
   }
 }
