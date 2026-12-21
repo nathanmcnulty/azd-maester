@@ -47,6 +47,49 @@ BeforeAll {
 }
 
 Describe 'Approved drift run boundary' {
+    It 'rejects <diagnostic> alongside valid drift accounting' -ForEach @(
+        @{diagnostic='an emitted authorization error'; expected='drift.invocationErrors'},
+        @{diagnostic='a caught MT.1024 emergency lookup'; expected='assessment.emergencyAccountLookupUnverified'}
+    ) {
+        $existingInvoke = Get-Command Invoke-Maester -CommandType Function -ErrorAction SilentlyContinue
+        $run = New-MaesterDriftRunRoot
+        try {
+            function global:Invoke-Maester { [CmdletBinding()] param($DriftRoot,$PassThru,$OutputFolder,$OutputFolderFileName,$PesterConfiguration) throw 'Unexpected unmocked assessment.' }
+            $stage = Join-Path $run.StagingParent ('maester-drift-' + ('b' * 32))
+            $null = New-Item -ItemType Directory -Path $stage
+            $receipt = [pscustomobject]@{ StageRoot=$stage; CaseCount=1; CaseIds=@('case-1') }
+            Mock Assert-MaesterDriftSuite -ModuleName Maester.DriftRun { $SuitePath }
+            Mock Invoke-Maester -ModuleName Maester.DriftRun {
+                if ($expected -ceq 'drift.invocationErrors') {
+                    Write-Error -Message 'Synthetic entitlement management request forbidden' -ErrorId Authorization_RequestDenied -ErrorAction Continue
+                }
+                else {
+                    Write-Verbose 'MT.1024: could not resolve emergency access accounts, evaluating recommendation without break-glass exclusion. synthetic-private-lookup-detail' -Verbose
+                }
+                '<testsuites errors="0" />' | Set-Content -LiteralPath $PesterConfiguration.TestResult.OutputPath.Value
+                foreach ($name in 'approved-drift.html','approved-drift.json','approved-drift.md','approved-drift-summary.md') {
+                    'offline fixture' | Set-Content -LiteralPath (Join-Path $OutputFolder $name)
+                }
+                [pscustomobject]@{ Tests=@(1..4 | ForEach-Object {
+                    [pscustomobject]@{ Id="MT1060.case-1.$_"; ScriptBlockFile=$script:suite; Result='Passed' }
+                }) }
+            }
+            $parameters = @{ PesterConfiguration=(New-PesterConfiguration) }
+            $caught = $null
+            try {
+                Invoke-MaesterApprovedDrift -Receipt $receipt -RunRoot $run.Root -OutputParent $run.OutputParent -TestsPath $TestDrive -SuitePath $script:suite -MaesterInvokeParameters $parameters 2>$null | Out-Null
+            } catch { $caught = $_ }
+            $caught.Exception.Message | Should -BeExactly 'drift.runFailed'
+            $caught.Exception.Data['InvocationException'].Message | Should -BeExactly $expected
+            Test-Path -LiteralPath $stage | Should -BeFalse
+        }
+        finally {
+            Remove-DriftOwnedDirectory -Path $run.Root -Parent $run.Parent -LeafPattern ('^' + [regex]::Escape($run.Leaf) + '\z')
+            Remove-Item function:global:Invoke-Maester -Force
+            if ($existingInvoke) { Set-Item function:global:Invoke-Maester $existingInvoke.ScriptBlock }
+        }
+    }
+
     It 'accepts complete drift accounting while retaining ordinary findings' {
         $junit = Join-Path $TestDrive 'results.xml'
         New-JunitFile $junit
@@ -121,8 +164,9 @@ Describe 'Approved drift run boundary' {
     It 'keeps scheduled pipeline publication on the ordinary workspace boundary' {
         $pipeline = Get-Content (Join-Path $PSScriptRoot '../pipelines/template-maester.yml') -Raw
         $pipeline | Should -Not -Match 'EnableApprovedDrift|DriftInputRoot|approved-drift'
-        $pipeline | Should -Match ([regex]::Escape('$(System.DefaultWorkingDirectory)/test-results'))
-        $pipeline | Should -Match "testResultsFiles: '\*\*/test-results\.xml'"
+        $pipeline | Should -Match ([regex]::Escape('$(MaesterExecution.AssessmentDirectory)'))
+        $pipeline | Should -Match "testResultsFiles: 'test-results\.xml'"
+        $pipeline | Should -Match ([regex]::Escape("eq(variables['MaesterExecution.AssessmentReady'], 'true')"))
         $source | Should -Match '\$outputFolder = \$approvedDriftRun\.OutputParent'
         $source | Should -Not -Match 'Copy-Item[^\r\n]+approved-drift'
     }
