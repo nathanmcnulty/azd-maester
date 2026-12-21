@@ -47,8 +47,17 @@ python3 scripts/verify_maester_migration.py \
 ```
 
 The verifier compares all six SWA workload files in both shipped consumers to
-the exact Reference bytes. It also checks the lock file set, hashes and the
-Container lock's upstream tree. It runs the maintained mock/local SWA publisher
-and lifecycle fixtures, Container custom-package and drift fixtures, Azure
-DevOps drift fixtures and the two default-off drift isolation suites. Draft
+the exact Reference bytes and checks the actual vendor directory against that
+inventory. Only the Container consumer adds a local README. Extra files,
+missing files and symlinks fail the comparison. The verifier also checks the
+lock file set, hashes and the Container lock's upstream tree. It runs the
+maintained mock/local SWA publisher and lifecycle fixtures, Container
+custom-package and drift fixtures, Azure DevOps drift fixtures and the two
+default-off drift isolation suites. Draft
 implementations and native activation are outside this verifier's evidence.
+
+Run the inventory regressions from the catalog checkout.
+
+```sh
+python3 -B -m unittest discover -s tests -p test_verify_maester_migration.py
+```

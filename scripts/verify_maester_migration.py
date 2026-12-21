@@ -11,10 +11,10 @@ from pathlib import Path
 
 REVISIONS = {
     "reference": "2379aad1aaa62213756279a271f48a3c197df475",
-    "function": "b35b8526e8d2fa527ee5ce91bfd86c571420c31e",
+    "function": "79d3bd65edde9c9f3ba853d2b410b5dc47b77222",
     "container": "33439e7686e00f68fecd8bd6dc0e69ecb30c0e1a",
     "automation": "3e1cd88d3f65e6412505249ad030c9a839f4d868",
-    "ado": "9dd1ffa0a9348ce4c4dd15b964ef6188b144c087",
+    "ado": "d51fa41c0021a489942c12d667ca5eeaad79f909",
 }
 SWA_REVISION = "d64d4d66143e1b71866fd312bdd916f6786e4958"
 SWA_SOURCE = "examples/swa-report-viewer"
@@ -41,7 +41,7 @@ def verify_checkout(name, checkout):
         raise ValueError(f"{name}: path must be the checkout root")
 
 
-def verify_swa(reference, checkout, manifest, revision_field, vendor):
+def verify_swa(reference, checkout, manifest, revision_field, vendor, *, consumer_files=()):
     lock = json.loads((checkout / manifest).read_text(encoding="utf-8"))
     if lock["repository"] != SWA_REPOSITORY or lock[revision_field] != SWA_REVISION:
         raise ValueError(f"{manifest}: unexpected Reference repository or pin")
@@ -52,11 +52,31 @@ def verify_swa(reference, checkout, manifest, revision_field, vendor):
     workload_files = set(files) - {"README.md"}
     if set(lock["files"]) != workload_files:
         raise ValueError(f"{manifest}: workload file set differs from Reference")
+    vendor_root = checkout / vendor
+    if not vendor_root.is_dir() or vendor_root.is_symlink():
+        raise ValueError(f"{manifest}: vendor root must be a real directory")
+
+    actual_files = set()
+    for entry in vendor_root.rglob("*"):
+        relative = entry.relative_to(vendor_root).as_posix()
+        if entry.is_symlink():
+            raise ValueError(f"{manifest}: unexpected vendor symlink: {relative}")
+        if entry.is_file():
+            actual_files.add(relative)
+        elif not entry.is_dir():
+            raise ValueError(f"{manifest}: unexpected vendor entry: {relative}")
+
+    expected_files = workload_files | set(consumer_files)
+    if actual_files != expected_files:
+        missing = ", ".join(sorted(expected_files - actual_files))
+        extra = ", ".join(sorted(actual_files - expected_files))
+        raise ValueError(f"{manifest}: vendor file set differs (missing: {missing}; extra: {extra})")
+
     for path in sorted(workload_files):
         expected = git(reference, "show", f"{SWA_REVISION}:{SWA_SOURCE}/{path}")
         if lock["files"][path] != hashlib.sha256(expected).hexdigest():
             raise ValueError(f"{manifest}: hash differs for {path}")
-        if (checkout / vendor / path).read_bytes() != expected:
+        if (vendor_root / path).read_bytes() != expected:
             raise ValueError(f"{manifest}: vendored bytes differ for {path}")
     print(f"{manifest}: {len(workload_files)} workload files match Reference {SWA_REVISION}", flush=True)
 
@@ -86,7 +106,7 @@ def main():
     verify_swa(checkouts["reference"], checkouts["function"], "viewer/swa-source.json",
                "revision", "viewer/vendor/Azd.SwaReportViewer")
     verify_swa(checkouts["reference"], checkouts["container"], "publisher/reference-lock.json",
-               "commit", "publisher/vendor")
+               "commit", "publisher/vendor", consumer_files={"README.md"})
     for name, suites in PESTER_TESTS.items():
         print(f"{name}: verifying reviewed fixtures at {REVISIONS[name]}", flush=True)
         run_pester(checkouts[name], suites)
