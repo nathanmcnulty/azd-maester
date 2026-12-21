@@ -15,9 +15,12 @@ BeforeAll {
 }
 
 Describe 'Flex Function ZIP permissions' {
-    It 'makes archive contents readable without widening the staged files' -Skip:$IsWindows {
-        $stagingPath = Join-Path $TestDrive 'staging'
-        $zipPath = Join-Path $TestDrive 'fixture.zip'
+    It 'sets the expected <Plan> ZIP modes and preserves staged files' -Skip:$IsWindows -ForEach @(
+        @{ Plan='FC1'; FileMode=0x1a4; ExecutableMode=0x1ed }
+        @{ Plan='B1'; FileMode=0x180; ExecutableMode=0x1c0 }
+    ) {
+        $stagingPath = Join-Path $TestDrive $Plan
+        $zipPath = Join-Path $TestDrive "$Plan.zip"
         $null = New-Item -ItemType Directory -Path $stagingPath, (Join-Path $stagingPath 'empty')
         $sourceMode = [IO.UnixFileMode]'UserRead,UserWrite'
         $ownerExecutable = $sourceMode -bor [IO.UnixFileMode]::UserExecute
@@ -28,20 +31,25 @@ Describe 'Flex Function ZIP permissions' {
         [IO.File]::SetUnixFileMode($hostPath, $sourceMode)
         [IO.File]::SetUnixFileMode($binary, $ownerExecutable)
         [IO.File]::SetUnixFileMode((Join-Path $stagingPath 'empty'), $ownerExecutable)
-        $Plan = 'FC1'
+        [IO.File]::SetUnixFileMode($stagingPath, $ownerExecutable)
         . $package
         $archive = [IO.Compression.ZipFile]::OpenRead($zipPath)
         try {
             $hostEntry = $archive.GetEntry('host.json')
-            (($hostEntry.ExternalAttributes -shr 16) -band 0x1ff) | Should -Be 0x1a4
-            (($archive.GetEntry('worker').ExternalAttributes -shr 16) -band 0x1ff) | Should -Be 0x1ed
+            (($hostEntry.ExternalAttributes -shr 16) -band 0x1ff) | Should -Be $FileMode
+            (($archive.GetEntry('worker').ExternalAttributes -shr 16) -band 0x1ff) | Should -Be $ExecutableMode
             (($archive.GetEntry('empty/').ExternalAttributes -shr 16) -band 0x1ff) | Should -Be 0x1ed
             $reader = [IO.StreamReader]::new($hostEntry.Open())
             try { $reader.ReadToEnd() | Should -BeExactly '{"version":"2.0"}' }
+            finally { $reader.Dispose() }
+            $reader = [IO.StreamReader]::new($archive.GetEntry('worker').Open())
+            try { $reader.ReadToEnd() | Should -BeExactly 'fixture executable' }
             finally { $reader.Dispose() }
         }
         finally { $archive.Dispose() }
         [IO.File]::GetUnixFileMode($hostPath) | Should -Be $sourceMode
         [IO.File]::GetUnixFileMode($binary) | Should -Be $ownerExecutable
+        [IO.File]::GetUnixFileMode($stagingPath) | Should -Be $ownerExecutable
+        [IO.File]::GetUnixFileMode((Join-Path $stagingPath 'empty')) | Should -Be $ownerExecutable
     }
 }
