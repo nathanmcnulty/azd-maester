@@ -68,6 +68,17 @@ class VendorInventoryTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, r"symlink: api/index.cjs"):
             self.verify()
 
+    def test_automation_source_ledger_is_counted_in_vendor_inventory(self):
+        lock = json.loads(self.manifest.read_text())
+        lock["sourceRepository"] = lock.pop("repository")
+        lock["sourceRevision"] = lock.pop("revision")
+        manifest = self.vendor / "source.json"
+        manifest.write_text(json.dumps(lock))
+        VERIFIER.verify_swa(
+            self.root, self.root, "vendor/source.json", "sourceRevision", "vendor",
+            consumer_files={"source.json"}, repository_field="sourceRepository",
+        )
+
 
 if __name__ == "__main__":
     unittest.main()
