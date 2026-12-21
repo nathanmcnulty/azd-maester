@@ -102,7 +102,7 @@ function Get-MaesterMailChildScript {
         -Authentication Bearer -Token $secureToken -Body $request.Body -ContentType 'application/json; charset=utf-8' `
         -SkipHttpErrorCheck -MaximumRedirection 0 -MaximumRetryCount 0 -HttpVersion 1.1 -DisableKeepAlive `
         -ConnectionTimeoutSeconds 15 -OperationTimeoutSeconds 45 -ErrorAction Stop
-      if ([int]$response.StatusCode -eq 202) {
+      if ($response.StatusCode -is [int] -and $response.StatusCode -eq 202) {
         [Console]::Out.WriteLine('UpstreamUnverified')
         exit 0
       }
@@ -154,6 +154,12 @@ function Invoke-MaesterMailChild {
   }
 }
 
+function Test-MaesterMailCutover {
+  # An empty durable claim location cannot establish dispatch history for an
+  # execution that may have used the earlier archive claim and expired.
+  return $false
+}
+
 function Invoke-MaesterMailOnce {
   param(
     [Parameter(Mandatory)]$AssessmentResult,
@@ -167,6 +173,10 @@ function Invoke-MaesterMailOnce {
   )
 
   if ([string]::IsNullOrWhiteSpace($Recipient)) { return 'Disabled' }
+  if (-not (Test-MaesterMailCutover)) {
+    Write-Warning 'Mail dispatch is held pending reviewed cutover and legacy execution evidence.'
+    return 'CutoverHeld'
+  }
   if ($Lane -cnotin @('automation-account','container-app-job','function-app','azure-devops') -or
       [string]::IsNullOrWhiteSpace($ExecutionKey) -or $StorageAccountName -cnotmatch '^[a-z0-9]{3,24}\z' -or
       $ClaimContainer -cne 'latest' -or
@@ -211,8 +221,9 @@ function Invoke-MaesterMailOnce {
     $container = Invoke-WebRequest -Method Head -Uri "${containerUri}?restype=container" -Headers $headers `
       -SkipHttpErrorCheck -MaximumRedirection 0 -MaximumRetryCount 0 -ConnectionTimeoutSeconds 15 `
       -OperationTimeoutSeconds 45 -ErrorAction Stop
-    if ([int]$container.StatusCode -ne 200 -or $null -eq $container.Headers -or
-        $container.Headers.ContainsKey('x-ms-blob-public-access')) {
+    if ($container.StatusCode -isnot [int] -or $container.StatusCode -ne 200 -or
+        $container.Headers -isnot [Collections.IDictionary] -or
+        $container.Headers.Keys -icontains 'x-ms-blob-public-access') {
       throw 'mail.claimContainerPrivacyUnverified'
     }
   }
@@ -227,19 +238,26 @@ function Invoke-MaesterMailOnce {
     $claim = Invoke-WebRequest -Method Put -Uri $uri -Headers $headers -ContentType 'application/json' `
       -Body '{"kind":"MaesterMailDispatchClaim","version":1}' -SkipHttpErrorCheck -MaximumRedirection 0 -MaximumRetryCount 0 `
       -TimeoutSec 60 -OperationTimeoutSeconds 60 -ErrorAction Stop
+    $claimStatus = $claim.StatusCode
+    $claimHeaders = $claim.Headers
   }
   catch {
     Write-Warning 'Mail dispatch claim response is unknown. Send withheld.'
     return 'ClaimUnverified'
   }
-  $claimStatus = [int]$claim.StatusCode
-  $claimError = [string]@($claim.Headers['x-ms-error-code'])[0]
-  if (($claimStatus -eq 412 -and $claimError -ceq 'ConditionNotMet') -or
-      ($claimStatus -eq 409 -and $claimError -ceq 'BlobAlreadyExists')) {
+  if ($claimStatus -isnot [int] -or $claimHeaders -isnot [Collections.IDictionary]) {
+    Write-Warning 'Mail dispatch claim response has an unexpected shape. Send withheld.'
+    return 'ClaimUnverified'
+  }
+  $errorKeys = @($claimHeaders.Keys | Where-Object { $_ -is [string] -and $_ -ieq 'x-ms-error-code' })
+  $claimErrors = if ($errorKeys.Count -eq 1) { ,@($claimHeaders[$errorKeys[0]]) }
+  if ($errorKeys.Count -eq 1 -and $claimErrors.Count -eq 1 -and $claimErrors[0] -is [string] -and
+      (($claimStatus -eq 412 -and $claimErrors[0] -ceq 'ConditionNotMet') -or
+       ($claimStatus -eq 409 -and $claimErrors[0] -ceq 'BlobAlreadyExists'))) {
     Write-Warning 'Mail dispatch was already claimed for this execution. Delivery remains unverified.'
     return 'AlreadyClaimed'
   }
-  if ($claimStatus -ne 201) {
+  if ($claimStatus -ne 201 -or $errorKeys.Count -ne 0) {
     Write-Warning "Mail dispatch claim failed with HTTP $claimStatus. Send withheld."
     return 'ClaimUnverified'
   }
@@ -979,6 +997,7 @@ try {
   # Never send inline from Invoke-Maester before the health gate. Recipient
   # configuration alone is inert; this explicit capability remains default-off.
   if ($includeMailSendBool) {
+    if (-not (Test-MaesterMailCutover)) { throw 'mail.CutoverHeld' }
     $assessmentResult = @($maesterOutput | Where-Object { $null -ne $_ -and $_.PSObject.Properties['Tests'] })[0]
     $mailStorageToken = $null
     if (-not [string]::IsNullOrWhiteSpace($StorageAccountName)) {

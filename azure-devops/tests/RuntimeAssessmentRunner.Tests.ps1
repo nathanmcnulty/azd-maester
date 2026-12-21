@@ -23,6 +23,12 @@ function Invoke-MaesterMailChild {
   if ($global:RuntimeAssessmentHarness.Mode -ceq 'mail-response-lost') { throw 'Synthetic lost send response.' }
 }
 '@)
+  $cutover = $ast.Find({
+    param($node)
+    $node -is [Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -ceq 'Test-MaesterMailCutover'
+  }, $false)
+  if (-not $cutover) { throw 'Mail cutover hold missing in staged runner.' }
+  $entrypoint = $entrypoint.Replace($cutover.Extent.Text, 'function Test-MaesterMailCutover { $true }')
   Set-Content -LiteralPath $stagedRunner -Value $entrypoint -NoNewline
   Copy-Item (Join-Path $repo 'runtime-packages.lock.json') $staged
   Set-Content (Join-Path $stagedScripts 'Install-LockedModules.ps1') 'param($LockPath,$DestinationRoot); $global:RuntimeAssessmentHarness.Installs++'

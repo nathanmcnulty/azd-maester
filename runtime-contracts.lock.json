@@ -16,10 +16,10 @@
       "path": "automation-account/scripts/Invoke-MaesterAutomationRunbook.ps1",
       "sourceRepository": "nathanmcnulty/azd-maester-azureautomation",
       "sourceCommit": "285a280b633ca77886bb0757478576e26c04914b",
-      "sha256": "4399EDD1D420D681B9D075251A6308677E246176A746B7B3066D64AA9AD9E607",
+      "sha256": "0CD72C1205B504F8FD02518C065AC564A3F08B53323351F5D7C8B1FD378A51DE",
       "sourceSha256": "D8ABDA98F528975704EC7731CC58924879865E282B1A193B5908131D1B322D58",
       "sourceMatch": false,
-      "legacyReason": "Maintained copy requires PowerShell 7.6. Retained 2.3.0 runtime slice adopts exact reviewed package pin and pure assessment/invocation boundary while preserving catalog topology, setup, validation and publication behavior. Gates optional mail on assessment health and a create-only claim in the private latest container, then starts one isolated Graph worker without configured retries.",
+      "legacyReason": "Maintained copy requires PowerShell 7.6. Retained 2.3.0 runtime slice adopts exact reviewed package pin and pure assessment/invocation boundary while preserving catalog topology, setup, validation and publication behavior. Gates optional mail on assessment health and a create-only claim in the private latest container and prepares an isolated Graph worker without configured retries. The source holds dispatch pending reviewed cutover evidence.",
       "previousMaintainedSha256": "4C9DD7CBB6817B97726A8EFAFEA2FA74FD7E66ADF106822551ABC12112AEE336",
       "adoptedRuntimeContract": {
         "sourceRepository": "nathanmcnulty/azd-maester-azureautomation",
@@ -102,11 +102,11 @@
       "path": "container-app-job/scripts/Invoke-MaesterContainerJob.ps1",
       "sourceRepository": "nathanmcnulty/azd-maester-containerappjob",
       "sourceCommit": "6aa18dcd359f1f175485f87082cc70cbd2816e79",
-      "sha256": "F764BD064B615ACB755FB9264227BF1FE482598C3EAB6EB71E10EE2334375479",
+      "sha256": "1EA5E0C3CDABD5152BA59E081B056F65CAD664388187032240B3C3DE545E788F",
       "sourceSha256": "A8C3E65384D71B55E843CBF39C16F87680A960364FABA2B95CDC2255436ADD73",
       "sourceMatch": false,
       "previousMaintainedSha256": "A8C3E65384D71B55E843CBF39C16F87680A960364FABA2B95CDC2255436ADD73",
-      "legacyReason": "Retained Container assessment slice upgrades only the pinned Maester package and structured result/JUnit/report boundary, disables drift discovery, and delivers the local gate module through existing Files publication. The retained runner rejects emitted Maester invocation errors before report upload. Host, consent, lifecycle receipts and keyless migration remain separate; retained topology/access/schedule behavior is preserved. Gates optional mail on assessment health and a create-only claim in the private latest container, then starts one isolated Graph worker without configured retries.",
+      "legacyReason": "Retained Container assessment slice upgrades only the pinned Maester package and structured result/JUnit/report boundary, disables drift discovery, and delivers the local gate module through existing Files publication. The retained runner rejects emitted Maester invocation errors before report upload. Host, consent, lifecycle receipts and keyless migration remain separate; retained topology/access/schedule behavior is preserved. Gates optional mail on assessment health and a create-only claim in the private latest container and prepares an isolated Graph worker without configured retries. The source holds dispatch pending reviewed cutover evidence.",
       "adoptedRuntimeContract": {
         "sourceCommit": "939b52eb0299ddb7171b1aaf4fb26d8c0a306af7",
         "sourcePath": "scripts/Invoke-MaesterContainerJob.ps1",
@@ -173,11 +173,11 @@
       "path": "azure-devops/scripts/Invoke-MaesterAzureDevOpsRun.ps1",
       "sourceRepository": "nathanmcnulty/azd-maester-azuredevops",
       "sourceCommit": "ad904219e256e34fc5a809e6f337923f15670da2",
-      "sha256": "D57B6D2781B72F659F4927B670DB61413F001335EBB6D45705E2C00464E872AF",
+      "sha256": "29DDF5DD208D20CB35F3AD02BA6496CAA2C4F48E09D019BF49850A86DADD8036",
       "sourceSha256": "3F489BFDE6478122F57BE2FF4E45C64C4EED964B8478FA9D95DF1810E9CC5425",
       "sourceMatch": false,
       "previousMaintainedSha256": "31F88D0EDFC7D07BE77A081A768B3098D8BE6AFD7ACC82C0E29B9F7DBA4EDBEF",
-      "legacyReason": "Rejects Maester errors emitted across the retained invocation boundary before accepting report evidence. Gates optional mail on assessment health and a create-only claim in the private latest container, then starts one isolated Graph worker without configured retries. Isolates raw JUnit and report evidence per request."
+      "legacyReason": "Rejects Maester errors emitted across the retained invocation boundary before accepting report evidence. Gates optional mail on assessment health and a create-only claim in the private latest container and prepares an isolated Graph worker without configured retries. The source holds dispatch pending reviewed cutover evidence. Isolates raw JUnit and report evidence per request."
     },
     {
       "path": "azure-devops/scripts/Maester.AssessmentEvidence.psm1",
@@ -369,10 +369,10 @@
       "path": "function-app/src/MaesterTimerTrigger/Invoke-MaesterRun.ps1",
       "sourceRepository": "nathanmcnulty/azd-maester-functionapp",
       "sourceCommit": "a3f9bc84c9b7551d34734d2a632aa5ea14d19fe2",
-      "sha256": "C78485E080D82C8D054A6AB70EBC0F2E7A8D8763E9FCF43B41C1D2CB41D4CAAF",
+      "sha256": "974F7F92426581F54E2DC22A14989A816BC54C5244E2743EAE24FEB09B7194CD",
       "sourceSha256": "8085F231AFD7C4792473BBAF38B3A375ACDF724549ADBDB57F181271C5D87A50",
       "sourceMatch": false,
-      "legacyReason": "The retained Function timer rejects emitted Maester invocation errors before report upload. Gates optional mail on assessment health and a create-only claim in the private latest container, then starts one isolated Graph worker without configured retries.",
+      "legacyReason": "The retained Function timer rejects emitted Maester invocation errors before report upload. Gates optional mail on assessment health and a create-only claim in the private latest container and prepares an isolated Graph worker without configured retries. The source holds dispatch pending reviewed cutover evidence.",
       "previousSource": {
         "sourceCommit": "60fb5c3bdf29af26d207cad936323b71948743d8",
         "sourceSha256": "167B0F527AECA4631CE41533DFECE8D0677D9C1E710B75D7521147AC921E25F2",

@@ -17,7 +17,7 @@ if ($Mode -eq 'NoExecutionIdentity') {
   $PSPrivateMetadata = @{}
 }
 $ast = [Management.Automation.Language.Parser]::ParseFile($Path, [ref]$null, [ref]$null)
-foreach ($name in 'Get-MaesterMailExecutionKey','Invoke-MaesterMailOnce') {
+foreach ($name in 'Get-MaesterMailExecutionKey','Test-MaesterMailCutover','Invoke-MaesterMailOnce') {
   $function = $ast.Find({
     param($node)
     $node -is [Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -ceq $name
@@ -25,17 +25,22 @@ foreach ($name in 'Get-MaesterMailExecutionKey','Invoke-MaesterMailOnce') {
   if (-not $function) { throw "Missing production function: $name" }
   . ([scriptblock]::Create($function.Extent.Text))
 }
+if ($Mode -cne 'CutoverHeld') {
+  function Test-MaesterMailCutover { $true } # Exercise the underlying protocol with inert transports.
+}
 $script:authorized = $false
 function Invoke-WebRequest {
   [CmdletBinding()]
   param($Method,[uri]$Uri,$Headers,$ContentType,$Body,[switch]$SkipHttpErrorCheck,$MaximumRedirection,$MaximumRetryCount,$TimeoutSec,$ConnectionTimeoutSeconds,$OperationTimeoutSeconds)
+  if ($Mode -ceq 'CutoverHeld') { Add-Content (Join-Path $Backend 'held-attempts.log') 'unexpected'; throw 'Mail cutover must precede storage requests.' }
   if ($Method -ceq 'Head') {
     if ($Uri.AbsoluteUri -cne 'https://fixturemail.blob.core.windows.net/latest?restype=container' -or
         $Headers.Authorization -cne 'Bearer fixture-token' -or $MaximumRedirection -ne 0 -or $MaximumRetryCount -ne 0) {
       throw 'unexpected container privacy request'
     }
     $privacyHeaders = if ($Mode -ceq 'PublicClaimContainer') { @{ 'x-ms-blob-public-access' = 'blob' } } else { @{} }
-    return @{ StatusCode = 200; Headers = $privacyHeaders }
+    $status = if ($Mode -ceq 'UntypedHead') { '200' } else { 200 }
+    return @{ StatusCode = $status; Headers = $privacyHeaders }
   }
   if ($Method -cne 'Put' -or $Uri.AbsoluteUri -cnotmatch "^https://fixturemail[.]blob[.]core[.]windows[.]net/latest/maester-mail-dispatch/$Lane/[a-f0-9]{64}[.]json$" -or
       $Headers['If-None-Match'] -cne '*' -or $Headers.Authorization -cne 'Bearer fixture-token' -or
@@ -44,29 +49,38 @@ function Invoke-WebRequest {
   }
   Add-Content (Join-Path $Backend 'claims.log') $Uri.AbsolutePath
   if ($Mode -eq 'Denied') { return @{StatusCode=403;Headers=@{'x-ms-error-code'='AuthorizationPermissionMismatch'}} }
-  $file = Join-Path $Backend ([IO.Path]::GetFileName($Uri.AbsolutePath))
+  $container = $Uri.Segments[1].TrimEnd('/')
+  $claimsPath = Join-Path $Backend "claim-store/$container"
+  $null = [IO.Directory]::CreateDirectory($claimsPath)
+  $file = Join-Path $claimsPath ([IO.Path]::GetFileName($Uri.AbsolutePath))
   try {
     $claim = [IO.File]::Open($file, [IO.FileMode]::CreateNew)
-    $claim.Dispose()
+    try { $claim.Write([Text.Encoding]::UTF8.GetBytes($Body)) } finally { $claim.Dispose() }
   }
   catch [IO.IOException] {
     if (-not [IO.File]::Exists($file)) { throw }
     if ($Mode -ceq 'BlobExists') { return @{StatusCode=409;Headers=@{'x-ms-error-code'='BlobAlreadyExists'}} }
+    if ($Mode -ceq 'DuplicateConflict') { return @{StatusCode=409;Headers=@{'x-ms-error-code'=@('BlobAlreadyExists','LeaseAlreadyPresent')}} }
+    if ($Mode -ceq 'UntypedConflict') { return @{StatusCode='409';Headers=@{'x-ms-error-code'='BlobAlreadyExists'}} }
     if ($Mode -ceq 'OtherConflict') { return @{StatusCode=409;Headers=@{'x-ms-error-code'='LeaseAlreadyPresent'}} }
     if ($Mode -ceq 'WrongStatus') { return @{StatusCode=412;Headers=@{'x-ms-error-code'='BlobAlreadyExists'}} }
     return @{StatusCode=412;Headers=@{'x-ms-error-code'='ConditionNotMet'}}
   }
   if ($Mode -eq 'LostClaimReply') { throw [TimeoutException]::new('Claim accepted, response lost.') }
   $script:authorized = $true
+  if ($Mode -ceq 'UntypedCreate') { return @{StatusCode='201';Headers=@{}} }
+  if ($Mode -ceq 'ContradictoryCreate') { return @{StatusCode=201;Headers=@{'x-ms-error-code'='BlobAlreadyExists'}} }
   @{StatusCode=201;Headers=@{}}
 }
 function Get-MgContext {
+  if ($Mode -ceq 'CutoverHeld') { Add-Content (Join-Path $Backend 'held-attempts.log') 'unexpected'; throw 'Mail cutover must precede Graph context lookup.' }
   $graphEnvironment = if ($Mode -ceq 'NonGlobalGraph') { 'USGov' } else { 'Global' }
   [pscustomobject]@{ Environment = $graphEnvironment }
 }
 function Send-MtMail {
   [CmdletBinding()]
   param($MaesterResults,$Recipient,$UserId,$TestResultsUri,$Subject,[switch]$CreateBodyOnly)
+  if ($Mode -ceq 'CutoverHeld') { Add-Content (Join-Path $Backend 'held-attempts.log') 'unexpected'; throw 'Mail cutover must precede render.' }
   if (-not $CreateBodyOnly -or $Recipient -cne 'recipient@example.invalid' -or $Subject -cne 'Maester Test Results' -or
       $UserId -cne $Recipient -or $PSBoundParameters.ContainsKey('TestResultsUri') -or
       $MaesterResults.FailedCount -ne 1) { throw 'unexpected mail render request' }
@@ -88,5 +102,8 @@ $key = if ($Lane -eq 'function-app') { Get-MaesterMailExecutionKey -Timer $timer
 $recipient = if ($Mode -eq 'Disabled') { '' } else { 'recipient@example.invalid' }
 $result = Invoke-MaesterMailOnce -AssessmentResult @{ FailedCount=1 } -Recipient $recipient -Lane $Lane `
   -ExecutionKey $key -StorageAccountName fixturemail -ClaimContainer $(if ($Mode -ceq 'ArchiveClaimContainer') { 'archive' } else { 'latest' }) `
-  -StorageToken fixture-token -GetGraphToken { 'fixture-graph-token' }
+  -StorageToken fixture-token -GetGraphToken {
+    if ($Mode -ceq 'CutoverHeld') { Add-Content (Join-Path $Backend 'held-attempts.log') 'unexpected'; throw 'Mail cutover must precede Graph token.' }
+    'fixture-graph-token'
+  }
 Write-Output "MAIL_STATE=$result"

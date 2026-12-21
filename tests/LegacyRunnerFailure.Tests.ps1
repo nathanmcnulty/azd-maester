@@ -44,6 +44,7 @@ $Timer = @{ScheduleStatus=@{Next='2026-12-21T00:00:00Z'}}
 $WebAppName = $null
 $WebAppResourceGroupName = $null
 __MAIL_FUNCTIONS__
+function Test-MaesterMailCutover { $true } # Only the inert test fixture enables the protocol.
 function Invoke-WebRequest {
   [CmdletBinding()]
   param($Method,$Uri,$Headers,$ContentType,$Body,[switch]$SkipHttpErrorCheck,$MaximumRedirection,$MaximumRetryCount,$TimeoutSec,$ConnectionTimeoutSeconds,$OperationTimeoutSeconds)
