@@ -43,11 +43,11 @@
       "path": "automation-account/scripts/Setup-PostDeploy.ps1",
       "sourceRepository": "nathanmcnulty/azd-maester-azureautomation",
       "sourceCommit": "0385b7973435a75922f9ad93b7ac8e053092d2a2",
-      "sha256": "C2EE141B770F9495048D087ED51D164D765C8BDB61A3BF70588B3E3E17EEED8A",
+      "sha256": "DE1885862ED2E2B0319C267C0F20931EAC024629DD2DC62A9124E82076F22F51",
       "sourceSha256": "7FF0713904C4BFA5108D3314FAA63B289ED000764C5BEF4F5A3109569391B716",
       "sourceMatch": false,
-      "legacyReason": "Retains catalog deployment and owned schedule bindings, verifies selected consent actors, and reviews runbook publication separately against exact bytes and live state.",
-      "previousMaintainedSha256": "266B48FDA32F7A30C148EE01B38C8655C1D3594D94048D589A05AB9CA2113DD3"
+      "legacyReason": "Retains catalog deployment and owned schedule bindings, verifies selected consent actors, and reviews runbook publication separately against exact bytes and live state. Existing association approval binds exact GET properties separately from the List parameter projection.",
+      "previousMaintainedSha256": "C2EE141B770F9495048D087ED51D164D765C8BDB61A3BF70588B3E3E17EEED8A"
     },
     {
       "path": "container-app-job/Dockerfile",
@@ -173,19 +173,21 @@
       "path": "azure-devops/scripts/Invoke-MaesterAzureDevOpsRun.ps1",
       "sourceRepository": "nathanmcnulty/azd-maester-azuredevops",
       "sourceCommit": "ad904219e256e34fc5a809e6f337923f15670da2",
-      "sha256": "29DDF5DD208D20CB35F3AD02BA6496CAA2C4F48E09D019BF49850A86DADD8036",
+      "sha256": "7D14D6BF1A0A1A08D7EB8FF4CA8D6B8BAE5D1E853052D975AEF8DB977F96A3C6",
       "sourceSha256": "3F489BFDE6478122F57BE2FF4E45C64C4EED964B8478FA9D95DF1810E9CC5425",
       "sourceMatch": false,
-      "previousMaintainedSha256": "31F88D0EDFC7D07BE77A081A768B3098D8BE6AFD7ACC82C0E29B9F7DBA4EDBEF",
-      "legacyReason": "Rejects Maester errors emitted across the retained invocation boundary before accepting report evidence. Gates optional mail on assessment health and a create-only claim in the private latest container and prepares an isolated Graph worker without configured retries. The source holds dispatch pending reviewed cutover evidence. Isolates raw JUnit and report evidence per request."
+      "previousMaintainedSha256": "16239380599C0D6E6B8DA2CF94271F6E29CBFBC6AA0F71E859BED23834B62893",
+      "legacyReason": "Rejects Maester errors emitted across the retained invocation boundary before accepting report evidence. Gates optional mail on assessment health and a create-only claim in the private latest container and prepares an isolated Graph worker without configured retries. The source holds dispatch pending reviewed cutover evidence. Isolates raw JUnit and report evidence per request. Rejects the locked MT.1024 emergency-account lookup diagnostic before publication."
     },
     {
       "path": "azure-devops/scripts/Maester.AssessmentEvidence.psm1",
       "sourceRepository": "nathanmcnulty/azd-maester-azuredevops",
       "sourceCommit": "ad904219e256e34fc5a809e6f337923f15670da2",
-      "sha256": "E4396FFB5ABBA5F414D0AD232BFA708C9A6C2C96FBBD8A6BF2EBA97E929ED932",
+      "sha256": "5903F88311DA6EF66121B0CCD29337BDD3DD33DAA55F66272A6B7F392B638AA9",
       "sourceSha256": "E4396FFB5ABBA5F414D0AD232BFA708C9A6C2C96FBBD8A6BF2EBA97E929ED932",
-      "sourceMatch": true
+      "sourceMatch": false,
+      "previousMaintainedSha256": "E4396FFB5ABBA5F414D0AD232BFA708C9A6C2C96FBBD8A6BF2EBA97E929ED932",
+      "legacyReason": "Maintained copy shares the approved assessment evidence gate. Rejects the locked MT.1024 emergency-account lookup diagnostic before publication."
     },
     {
       "path": "azure-devops/scripts/Maester.DriftInputs.psm1",
@@ -199,10 +201,11 @@
       "path": "azure-devops/scripts/Maester.DriftRun.psm1",
       "sourceRepository": "nathanmcnulty/azd-maester-azuredevops",
       "sourceCommit": "ad904219e256e34fc5a809e6f337923f15670da2",
-      "sha256": "BF7439DD1A7FFBDDBE10AFE842E1A847EDE8D9AFC54B5063D84CABF48A3AD104",
+      "sha256": "D8960066E832DB023FF252D483FE76B146C618957676D6C4435DBD8E4305F1EF",
       "sourceSha256": "467B3246B4124CAC3C5D2110B097C53FDCF72DF1C702B62B27301C2ABF946A86",
       "sourceMatch": false,
-      "legacyReason": "Rejects Maester errors emitted across the retained invocation boundary before accepting report evidence."
+      "legacyReason": "Rejects Maester errors emitted across the retained invocation boundary before accepting report evidence. Rejects the locked MT.1024 emergency-account lookup diagnostic before publication.",
+      "previousMaintainedSha256": "BF7439DD1A7FFBDDBE10AFE842E1A847EDE8D9AFC54B5063D84CABF48A3AD104"
     },
     {
       "path": "azure-devops/scripts/Maester-AdoBootstrap.psm1",
@@ -369,10 +372,10 @@
       "path": "function-app/src/MaesterTimerTrigger/Invoke-MaesterRun.ps1",
       "sourceRepository": "nathanmcnulty/azd-maester-functionapp",
       "sourceCommit": "a3f9bc84c9b7551d34734d2a632aa5ea14d19fe2",
-      "sha256": "974F7F92426581F54E2DC22A14989A816BC54C5244E2743EAE24FEB09B7194CD",
+      "sha256": "58AE2B7A9617CDA9B73283D18B5A9688F6A211EF8EE460C9F087AA70257B29C9",
       "sourceSha256": "8085F231AFD7C4792473BBAF38B3A375ACDF724549ADBDB57F181271C5D87A50",
       "sourceMatch": false,
-      "legacyReason": "The retained Function timer rejects emitted Maester invocation errors before report upload. Gates optional mail on assessment health and a create-only claim in the private latest container and prepares an isolated Graph worker without configured retries. The source holds dispatch pending reviewed cutover evidence.",
+      "legacyReason": "The retained Function timer rejects emitted Maester invocation errors before report upload. Gates optional mail on assessment health and a create-only claim in the private latest container and prepares an isolated Graph worker without configured retries. The source holds dispatch pending reviewed cutover evidence. Retains worker invocation identity and traces exact locked imports.",
       "previousSource": {
         "sourceCommit": "60fb5c3bdf29af26d207cad936323b71948743d8",
         "sourceSha256": "167B0F527AECA4631CE41533DFECE8D0677D9C1E710B75D7521147AC921E25F2",
@@ -394,9 +397,10 @@
       "path": "function-app/src/MaesterValidationTrigger/run.ps1",
       "sourceRepository": "nathanmcnulty/azd-maester-functionapp",
       "sourceCommit": "77d5fc00ad23c34c8c48c0d0e0900590761ad6a2",
-      "sha256": "2285EF664C285275444D0FC6F8B5C8C191F1B7524C5CE87A7EE58C7899E1FED4",
+      "sha256": "D88CB6F67E6CE50F604D731684EE90DC65E53DF8A6FBED42BFA3253F56608E3F",
       "sourceSha256": "2285EF664C285275444D0FC6F8B5C8C191F1B7524C5CE87A7EE58C7899E1FED4",
-      "sourceMatch": true
+      "sourceMatch": false,
+      "legacyReason": "Retained validation logs sanitized entrypoint, payload, and runner stages for hosted execution diagnosis."
     },
     {
       "path": "automation-account/scripts/Run-AzdPreProvision.ps1",
@@ -411,10 +415,11 @@
       "path": "automation-account/scripts/JobScheduleOwnership.ps1",
       "sourceRepository": "nathanmcnulty/azd-maester-azureautomation",
       "sourceCommit": "0385b7973435a75922f9ad93b7ac8e053092d2a2",
-      "sha256": "E38A172AF7C9934B74AB4E546D6C2818FEB94BBA015788554BF2AE469CF2A007",
+      "sha256": "6565736752E82E931B38BF4920A74A82564251EE00DC289526803E24164FAE0C",
       "sourceSha256": "E38A172AF7C9934B74AB4E546D6C2818FEB94BBA015788554BF2AE469CF2A007",
-      "sourceMatch": true,
-      "previousMaintainedSha256": "CA9931F1493152DB7C43D41404DFAB6126BC0B06EBA0C92BC7EA924E2C194709"
+      "sourceMatch": false,
+      "previousMaintainedSha256": "E38A172AF7C9934B74AB4E546D6C2818FEB94BBA015788554BF2AE469CF2A007",
+      "legacyReason": "Maintained copy validates the selected association identity and compares canonical live properties. Existing association approval binds exact GET properties separately from the List parameter projection."
     },
     {
       "path": "function-app/src/Maester.AssessmentEvidence.psm1",

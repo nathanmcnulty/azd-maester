@@ -50,7 +50,7 @@ function Invoke-MaesterMailChild {
   function global:Get-AzAccessToken { param($ResourceUrl,$TenantId,[switch]$AsSecureString) throw 'Unmocked token forbidden' }
   function global:Connect-MgGraph { param($AccessToken,[switch]$NoWelcome) throw 'Unmocked Graph authentication forbidden' }
   function global:Get-MgContext { throw 'Unmocked Graph forbidden' }
-  function global:Invoke-Maester { param($Path,$OutputFolder,$PesterConfiguration,[switch]$NonInteractive,[switch]$PassThru,$OutputFolderFileName,[switch]$DisableTelemetry,[switch]$SkipVersionCheck) throw 'Unmocked assessment forbidden' }
+  function global:Invoke-Maester { [CmdletBinding()] param($Path,$OutputFolder,$PesterConfiguration,[switch]$NonInteractive,[switch]$PassThru,$OutputFolderFileName,[switch]$DisableTelemetry,[switch]$SkipVersionCheck) throw 'Unmocked assessment forbidden' }
   function global:New-AzStorageContext { param($StorageAccountName,[switch]$UseConnectedAccount) throw 'Unmocked storage forbidden' }
   function global:Set-AzStorageBlobContent { param($File,$Container,$Blob,$Context,[switch]$Force) throw 'Unmocked upload forbidden' }
   function global:Send-MtMail { [CmdletBinding()] param($MaesterResults,$Recipient,$UserId,$Subject,[switch]$CreateBodyOnly) throw 'Unmocked mail forbidden' }
@@ -113,6 +113,10 @@ Describe 'Complete Azure DevOps runner assessment boundary (offline)' {
         'emitted-authorization-error' {
           Write-Error -Message 'Synthetic entitlement management request forbidden' -ErrorId Authorization_RequestDenied -ErrorAction Continue
         }
+        'emergency-account-lookup-failed' {
+          Write-Verbose 'MT.1024: could not resolve emergency access accounts, evaluating recommendation without break-glass exclusion. synthetic-private-lookup-detail'
+        }
+        'unrelated-diagnostic' { Write-Verbose 'Synthetic unrelated Graph diagnostic' }
         'handled-error' {
           try { Write-Error 'Synthetic internally handled test control flow' -ErrorAction Stop } catch {}
         }
@@ -191,6 +195,31 @@ Describe 'Complete Azure DevOps runner assessment boundary (offline)' {
     $global:RuntimeAssessmentHarness.Uploads | Should -Be 0
     $caught.Exception.Message | Should -BeExactly 'assessment.invocationErrors'
     Test-Path (Join-Path $global:RuntimeAssessmentHarness.OutputFolder 'assessment-evidence.json') | Should -BeFalse
+  }
+
+  It 'preserves last-good publication when locked MT.1024 catches an emergency-account lookup failure' {
+    $global:RuntimeAssessmentHarness.Mode = 'emergency-account-lookup-failed'
+    $global:RuntimeAssessmentHarness.LatestBytes = 'previous private report'
+    $global:RuntimeAssessmentHarness.Scopes += 'Mail.Send'
+    $env:TF_BUILD = 'True'
+    $caught = $null
+    $lines = @(try {
+      & (Join-Path $stagedScripts 'Invoke-MaesterAzureDevOpsRun.ps1') @run -IncludeMailSend true -MailRecipient 'recipient@example.invalid' 4>&1 6>&1
+    } catch { $caught = $_ })
+    $caught.Exception.Message | Should -BeExactly 'assessment.emergencyAccountLookupUnverified'
+    $global:RuntimeAssessmentHarness.LatestBytes | Should -BeExactly 'previous private report'
+    $global:RuntimeAssessmentHarness.Uploads | Should -Be 0
+    $global:RuntimeAssessmentHarness.Mail | Should -Be 0
+    Test-Path (Join-Path $global:RuntimeAssessmentHarness.OutputFolder 'assessment-evidence.json') | Should -BeFalse
+    ($lines -join "`n") | Should -Not -Match 'variable=AssessmentReady|synthetic-private-lookup-detail'
+  }
+
+  It 'accepts genuine policy findings with unrelated verbose diagnostics' {
+    $global:RuntimeAssessmentHarness.Mode = 'unrelated-diagnostic'
+    $null = & (Join-Path $stagedScripts 'Invoke-MaesterAzureDevOpsRun.ps1') @run
+    $global:RuntimeAssessmentHarness.Uploads | Should -Be 2
+    $r = Get-Content (Join-Path $global:RuntimeAssessmentHarness.OutputFolder 'assessment-evidence.json') -Raw | ConvertFrom-Json
+    $r.Assessment.Counts.FailedCount | Should -Be 1
   }
 
   It 'publishes genuine policy findings when test control flow handles an internal error' {
