@@ -375,12 +375,44 @@ if (@($fileEvidence.path | Sort-Object -Unique).Count -ne $fileEvidence.Count) {
   throw 'Pipeline YAML path conflicts with another publication file.'
 }
 
+function Get-PipelineCreationBinding {
+  param($Pipeline)
+  [ordered]@{
+    AZDO_ORGANIZATION = $AdoOrganization
+    AZDO_PROJECT = $AdoProject
+    AZDO_PROJECT_ID = [string]$Pipeline.projectId
+    AZDO_PIPELINE_ID = [string]$Pipeline.id
+    AZDO_PIPELINE_NAME = $AdoPipelineName
+    AZDO_PIPELINE_REPOSITORY_ID = [string]$Pipeline.repositoryId
+    AZDO_PIPELINE_YAML_PATH = '/' + $pipelineRepoPath
+    AZDO_PIPELINE_BRANCH = [string]$Pipeline.branch
+    AZDO_PIPELINE_REVISION = [string]$Pipeline.revision
+  }
+}
+
+function Test-PipelineCreationReceipt {
+  param($Pipeline)
+  if ($deploymentValues['AZDO_PIPELINE_CREATED'] -isnot [string] -or
+      -not [string]::Equals($deploymentValues['AZDO_PIPELINE_CREATED'], 'true', [StringComparison]::Ordinal)) { return $false }
+  if (-not $Pipeline) { throw 'The recorded owned pipeline is missing. Reconcile its creation receipt before publishing.' }
+  $binding = Get-PipelineCreationBinding $Pipeline
+  foreach ($key in $binding.Keys) {
+    if (-not [string]::Equals([string]$deploymentValues[$key], [string]$binding[$key], [StringComparison]::Ordinal)) {
+      throw 'The selected definition differs from the owned pipeline creation receipt.'
+    }
+  }
+  return $true
+}
+
 function Get-PipelineStagePlan {
+  param([string]$AccessToken)
+
   $identity = Get-MaesterAdoIdentity @adoParameters
   if ($identity.snapshot.repository.id -ine $repositoryId -or $identity.snapshot.repository.remoteUrl -cne $repositoryUrl) {
     throw 'Repository identity changed during setup.'
   }
-  $inventory = Get-MaesterAdoPipelineInventory -Identity $identity -Configuration $pipelineConfiguration -Parameters $adoParameters
+  $inventory = Get-MaesterAdoPipelineInventory -Identity $identity -Configuration $pipelineConfiguration -Parameters $adoParameters -AccessToken $AccessToken
+  $owned = Test-PipelineCreationReceipt $inventory.pipeline
   if ($ValidatePipeline -and (-not $inventory.pipeline -or $inventory.branchObjectId -cnotmatch '^[0-9a-f]{40}$')) {
     throw 'Pipeline execution requires an existing exact definition and published source commit.'
   }
@@ -401,7 +433,12 @@ function Get-PipelineStagePlan {
     branch = $DefaultBranch; yamlPath = $pipelineRepoPath; pipelineName = $AdoPipelineName
     inventory = $inventory
   }
-  if ($PublishPipeline) { $details.files = $fileEvidence }
+  $details.pipelineOwned = $owned
+  $details.pipelineAccess = @(Get-MaesterAdoAccessDelta -Identity $identity -Parameters $adoParameters -Pipeline $inventory.pipeline -Owned:($PublishPipeline -and $owned) -AccessToken $AccessToken)
+  if ($PublishPipeline) {
+    $details.files = $fileEvidence
+    $details.accessPolicy = 'Preserve existing project-wide and individual grants. Authorize only this exact owned definition, or the definition created by this publication, when required.'
+  }
   $planParameters = @{
     TenantId = $TenantId; PrincipalObjectId = $operator.id; Capability = $capability; ManifestVersion = '1.0'
     ManifestSha256 = (Get-FileHash -LiteralPath $PSCommandPath -Algorithm SHA256).Hash.ToLowerInvariant()
@@ -426,20 +463,25 @@ if ($ApplyPublication) {
     TenantId = $TenantId; OperatorId = $stagePlan.principalObjectId; AccessToken = $accessToken
   }
   Assert-MaesterAdoTokenOperator @tokenIdentity
+  # The same verified operator must observe the approved provider state before publication.
+  $stagePlan = Get-PipelineStagePlan -AccessToken $accessToken
+  Assert-MaesterConsentPlanApproval -Plan $stagePlan -ApprovedPlanHash $approvedHash
+  $reviewed = $stagePlan.details.inventory
   $publishParameters = @{
     Organization = $AdoOrganization; ProjectId = $stagePlan.details.projectId
     RepositoryId = $stagePlan.details.repositoryId; TenantId = $TenantId; Branch = $DefaultBranch
     Files = $pipelineFiles; ExpectedBranchObjectId = $reviewed.branchObjectId; AccessToken = $accessToken
   }
   $pushed = Push-MaesterAdoPublication @publishParameters
-  $observed = Get-MaesterAdoPipelineInventory -Identity $adoIdentity -Configuration $pipelineConfiguration -Parameters $adoParameters
+  $observed = Get-MaesterAdoPipelineInventory -Identity $adoIdentity -Configuration $pipelineConfiguration -Parameters $adoParameters -AccessToken $accessToken
   if ($pushed.CommitId -cnotmatch '^[0-9a-f]{40}$' -or $observed.branchObjectId -cne $pushed.CommitId) {
     throw 'Publication could not be read back at the exact published commit.'
   }
   $bindingParameters = @{
-    Identity = $adoIdentity; Configuration = $pipelineConfiguration; Parameters = $adoParameters
+    Identity = $adoIdentity; Configuration = $pipelineConfiguration; Parameters = $adoParameters; AccessToken = $accessToken
   }
   $pipeline = Assert-MaesterAdoPipelineBinding @bindingParameters -ExpectedPipeline $reviewed.pipeline
+  $owned = [bool]$stagePlan.details.pipelineOwned
   if (-not $pipeline) {
     $projectApi = "https://dev.azure.com/$AdoOrganization/$($stagePlan.details.projectId)/_apis"
     $body = @{ name = $AdoPipelineName; configuration = @{
@@ -447,9 +489,18 @@ if ($ApplyPublication) {
     } }
     $created = Invoke-MaesterAdoRequest -Method POST -Uri "$projectApi/pipelines?api-version=7.1" -TenantId $TenantId -Body $body -AccessToken $accessToken
     $pipeline = Assert-MaesterAdoPipelineBinding @bindingParameters -CreatedPipelineId ([string]$created.id)
+    $owned = $true
   }
-  Set-AdoReceipt -Name AZDO_PIPELINE_ID -Value ([string]$pipeline.id)
-  Set-AdoReceipt -Name AZDO_PIPELINE_NAME -Value $AdoPipelineName
+  # Confirm the complete tuple before the ownership flag. An interrupted receipt
+  # replacement cannot turn an adopted definition into an owned one.
+  if (-not $stagePlan.details.pipelineOwned) {
+    Set-AdoReceipt -Name AZDO_PIPELINE_CREATED -Value 'false'
+    $ownership = Get-PipelineCreationBinding $pipeline
+    foreach ($key in $ownership.Keys) { Set-AdoReceipt -Name $key -Value $ownership[$key] }
+    if ($owned) { Set-AdoReceipt -Name AZDO_PIPELINE_CREATED -Value 'true' }
+  }
+  $pipeline = Assert-MaesterAdoPipelineBinding @bindingParameters -ExpectedPipeline $pipeline
+  Invoke-MaesterAdoAccessDelta -Delta $stagePlan.details.pipelineAccess -Pipeline $pipeline -Owned $owned -Parameters $adoParameters -AccessToken $accessToken
   Set-AdoReceipt -Name AZDO_PIPELINE_FILES_PUSHED -Value (([string]([bool]$pushed.Pushed)).ToLowerInvariant())
   Set-AdoReceipt -Name AZDO_PIPELINE_SOURCE_VERSION -Value $pushed.CommitId
   return [pscustomobject]@{ Plan = $stagePlan; Publication = $pushed; Pipeline = $pipeline }

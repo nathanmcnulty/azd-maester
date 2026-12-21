@@ -290,10 +290,7 @@ function Get-MaesterSetupAccessPlan {
     includeMailSend = $IncludeMailSend; includeReportSettingsWrite = $IncludeReportSettingsWrite
     azureScopes = @($AzureScopes | Sort-Object -Unique); easyAuth = $easyAuth; inventory = $inventory; operations = @($operations.ToArray())
   }
-  $adoAccess = Get-MaesterAdoAccessDelta -Identity $ado -Parameters $AdoParameters
-  $details['adoAccess'] = $adoAccess
   $operationValues = @($operations | ForEach-Object { "$($_.method):$($_.uri)" })
-  $operationValues += @($adoAccess.operations | ForEach-Object { "$($_.method):$($_.uri)" })
   $missing = @($graphPlan.missing | ForEach-Object { "Graph:$_" }) + $operationValues
   $desired = @($graphPlan.desired | ForEach-Object { "Graph:$_" }) + $operationValues
   New-MaesterConsentPlan -TenantId $TenantId -PrincipalObjectId $PrincipalObjectId -Capability 'DeploymentSetupAccess' `
@@ -309,15 +306,6 @@ function Invoke-MaesterSetupAccessPlan {
   $plan = Get-MaesterSetupAccessPlan @PlanParameters
   if ($ApprovedPlanHash -cne $plan.planHash) { throw 'Setup access changed after review. Generate and approve the new plan before applying.' }
   Assert-MaesterConsentPlanApproval -Plan $plan -ApprovedPlanHash $ApprovedPlanHash
-  if (@($plan.details.adoAccess.operations).Count) {
-    $ado = $PlanParameters.AdoParameters
-    $accessToken = Get-AzCliAccessToken -Resource '499b84ac-1321-427f-aa17-267ca6975798' -SubscriptionId $ado.SubscriptionId -TenantId $ado.TenantId
-    $tokenIdentity = @{
-      Organization = $ado.Organization; OrganizationId = $plan.details.inventory.adoIdentity.organization.id
-      TenantId = $ado.TenantId; OperatorId = $plan.details.inventory.operator.id; AccessToken = $accessToken
-    }
-    Assert-MaesterAdoTokenOperator @tokenIdentity
-  }
   $graphPlan = $plan.details.graphPlan
   $grantScript = Join-Path $PSScriptRoot 'vendor/Azd.MaesterHooks/Grant-MaesterGraphPermissions.ps1'
   $grantTarget = @{}; foreach ($key in $plan.details.grantTarget.Keys) { $grantTarget[$key] = $plan.details.grantTarget[$key] }
@@ -361,9 +349,6 @@ function Invoke-MaesterSetupAccessPlan {
         $receipts[$operation.receipt] += [string]$response.id
       }
     }
-  }
-  if (@($plan.details.adoAccess.operations).Count) {
-    Invoke-MaesterAdoAccessDelta -Delta $plan.details.adoAccess -Parameters $PlanParameters.AdoParameters -AccessToken $accessToken
   }
   [pscustomobject]@{ Plan = $plan; Receipts = $receipts; EasyAuth = $easyAuth; PrincipalDisplayName = $plan.details.inventory.principal.displayName }
 }

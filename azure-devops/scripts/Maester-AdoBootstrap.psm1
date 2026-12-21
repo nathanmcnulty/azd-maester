@@ -131,8 +131,8 @@ function Invoke-MaesterAdoRequest {
   return ($response.Content | ConvertFrom-Json)
 }
 function Get-MaesterAdoCollection {
-  param([string]$Uri, [string]$TenantId, [switch]$Graph)
-  $response = if ($Graph) { Invoke-GraphRestRequest -Method GET -Uri $Uri } else { Invoke-MaesterAdoRequest -Uri $Uri -TenantId $TenantId }
+  param([string]$Uri, [string]$TenantId, [switch]$Graph, [string]$AccessToken)
+  $response = if ($Graph) { Invoke-GraphRestRequest -Method GET -Uri $Uri } else { Invoke-MaesterAdoRequest -Uri $Uri -TenantId $TenantId -AccessToken $AccessToken }
   if ($null -eq $response -or -not $response.PSObject.Properties['value'] -or $response.value -isnot [array]) { throw "Incomplete identity inventory: $Uri" }
   foreach ($name in @('@odata.nextLink', 'nextLink', 'continuationToken')) {
     if (Get-MaesterAdoProperty $response $name) { throw "Paginated identity inventory must be completed before planning: $Uri" }
@@ -198,10 +198,10 @@ function Get-MaesterAdoBootstrapSnapshot {
   Assert-MaesterAdoGuid ([string](Get-MaesterAdoProperty $connectionData 'instanceId' '')) OrganizationId
   $organizationId = ([guid]$connectionData.instanceId).ToString()
   $projectEncoded = [uri]::EscapeDataString($Project)
-  $root = "https://dev.azure.com/$Organization/$projectEncoded/_apis"
   $projectInfo = Invoke-MaesterAdoRequest -Uri "https://dev.azure.com/$Organization/_apis/projects/${projectEncoded}?api-version=7.1" -TenantId $TenantId
   Assert-MaesterAdoGuid ([string]$projectInfo.id) ProjectId
   if ($projectInfo.name -cne $Project -or $projectInfo.state -ine 'wellFormed') { throw 'The exact Azure DevOps project must exist and be well formed.' }
+  $root = "https://dev.azure.com/$Organization/$($projectInfo.id)/_apis"
   $repositories = @(Get-MaesterAdoCollection -Uri "$root/git/repositories?api-version=7.1" -TenantId $TenantId | Where-Object { $_.name -ceq $RepositoryName })
   $connections = @(Get-MaesterAdoCollection -Uri "$root/serviceendpoint/endpoints?endpointNames=$([uri]::EscapeDataString($ServiceConnectionName))&api-version=7.1" -TenantId $TenantId)
   if ($repositories.Count -gt 1 -or $connections.Count -gt 1) { throw 'Repository or service connection inventory is ambiguous.' }
@@ -459,67 +459,130 @@ function Get-MaesterAdoIdentity {
     grantTarget = @{ TargetType = 'FederatedApplication'; ExpectedApplicationId = $s.application.appId; ExpectedApplicationObjectId = $s.application.id; ExpectedFederatedCredentialIssuer = $s.issuer; ExpectedFederatedCredentialSubject = $s.subject } }
 }
 function Get-MaesterAdoPipelineInventory {
-  param($Identity, [hashtable]$Configuration, [hashtable]$Parameters)
+  param($Identity, [hashtable]$Configuration, [hashtable]$Parameters, [string]$AccessToken)
   $s = $Identity.snapshot
   if (-not $Configuration.pipelineName -or -not $Configuration.yamlPath -or -not $Configuration.branch) { throw 'Exact pipeline name, YAML path and branch are required for setup planning.' }
   if ($Configuration.branch -notmatch '^[A-Za-z0-9][A-Za-z0-9._/-]*$' -or $Configuration.branch.Contains('..') -or $Configuration.branch.EndsWith('/')) { throw 'Unsupported pipeline branch name.' }
   if ($Configuration.yamlPath -match '(^/|[\\:\x00-\x1f\x7f]|(^|/)\.\.?(/|$))') { throw 'Pipeline YAML must be a repository-relative path without traversal.' }
-  $definitions = @(Get-MaesterAdoCollection -Uri "$($s.root)/build/definitions?name=$([uri]::EscapeDataString($Configuration.pipelineName))&api-version=7.1" -TenantId $Parameters.TenantId)
+  $expectedBranch = "refs/heads/$($Configuration.branch)"
+  $definitions = @(Get-MaesterAdoCollection -Uri "$($s.root)/build/definitions?name=$([uri]::EscapeDataString($Configuration.pipelineName))&api-version=7.1" -TenantId $Parameters.TenantId -AccessToken $AccessToken)
   if ($definitions.Count -gt 1) { throw 'Pipeline name is ambiguous.' }
   $pipeline = $null
   if ($definitions.Count -eq 1) {
     $id = [string]$definitions[0].id
     if ($id -notmatch '^[1-9][0-9]*$') { throw 'Pipeline inventory returned an invalid exact definition ID.' }
-    $definition = Invoke-MaesterAdoRequest -Uri "$($s.root)/build/definitions/${id}?api-version=7.1" -TenantId $Parameters.TenantId
+    $definition = Invoke-MaesterAdoRequest -Uri "$($s.root)/build/definitions/${id}?api-version=7.1" -TenantId $Parameters.TenantId -AccessToken $AccessToken
     if ([string]$definition.revision -cnotmatch '^[1-9][0-9]*$') { throw 'Pipeline inventory returned no valid definition revision.' }
-    if ([string]$definition.id -cne $id -or $definition.name -cne $Configuration.pipelineName -or
-        $definition.project.id -ine $s.project.id -or $definition.repository.id -ine $s.repository.id -or
-        $definition.process.yamlFilename.TrimStart('/') -cne $Configuration.yamlPath -or
-        $definition.repository.defaultBranch -cne "refs/heads/$($Configuration.branch)") { throw 'Existing pipeline does not match the exact selected project, repository, YAML path and branch.' }
+    $definitionYaml = [string]$definition.process.yamlFilename
+    if (-not $definitionYaml.StartsWith('/', [StringComparison]::Ordinal)) { $definitionYaml = '/' + $definitionYaml }
+    if (-not [string]::Equals([string]$definition.id, $id, [StringComparison]::Ordinal) -or
+        -not [string]::Equals($definition.name, $Configuration.pipelineName, [StringComparison]::Ordinal) -or
+        -not [string]::Equals($definition.project.id, $s.project.id, [StringComparison]::OrdinalIgnoreCase) -or
+        -not [string]::Equals($definition.repository.id, $s.repository.id, [StringComparison]::OrdinalIgnoreCase) -or
+        -not [string]::Equals($definitionYaml, '/' + $Configuration.yamlPath, [StringComparison]::Ordinal) -or
+        -not [string]::Equals($definition.repository.defaultBranch, $expectedBranch, [StringComparison]::Ordinal)) {
+      throw 'Existing pipeline does not match the exact selected project, repository, YAML path and branch.'
+    }
     $pipeline = [ordered]@{ id = $definition.id; name = $definition.name; revision = $definition.revision; projectId = $s.project.id; repositoryId = $definition.repository.id; yamlPath = $definition.process.yamlFilename; branch = $definition.repository.defaultBranch }
   }
-  $refs = @(Get-MaesterAdoCollection -Uri "$($s.root)/git/repositories/$($s.repository.id)/refs?filter=$([uri]::EscapeDataString('heads/' + $Configuration.branch))&api-version=7.1" -TenantId $Parameters.TenantId | Where-Object { $_.name -ceq "refs/heads/$($Configuration.branch)" })
+  $refsUri = "$($s.root)/git/repositories/$($s.repository.id)/refs"
+  $refs = @(Get-MaesterAdoCollection -Uri "${refsUri}?filter=$([uri]::EscapeDataString('heads/' + $Configuration.branch))&api-version=7.1" -TenantId $Parameters.TenantId -AccessToken $AccessToken | Where-Object { [string]::Equals($_.name, $expectedBranch, [StringComparison]::Ordinal) })
   if ($refs.Count -gt 1 -or ($refs.Count -eq 1 -and $refs[0].objectId -cnotmatch '^[a-f0-9]{40}$')) { throw 'Selected branch inventory is ambiguous or malformed.' }
-  if (-not $refs.Count -and (Get-MaesterAdoProperty $s.repository 'defaultBranch')) { throw 'The selected branch is absent from an existing non-empty repository. Create and review it separately before setup.' }
+  if (-not $refs.Count) {
+    $existingRefs = @(Get-MaesterAdoCollection -Uri "${refsUri}?api-version=7.1" -TenantId $Parameters.TenantId -AccessToken $AccessToken)
+    if ($existingRefs.Count -or (Get-MaesterAdoProperty $s.repository 'defaultBranch')) {
+      throw 'The selected branch is absent from an existing non-empty repository. Create and review it separately before setup.'
+    }
+  }
   [ordered]@{ pipeline = $pipeline; branchObjectId = $(if ($refs.Count) { $refs[0].objectId } else { '' }) }
 }
 function Assert-MaesterAdoPipelineBinding {
   param([Parameter(Mandatory)]$Identity, [Parameter(Mandatory)][hashtable]$Configuration,
-    [Parameter(Mandatory)][hashtable]$Parameters, $ExpectedPipeline, [string]$CreatedPipelineId)
-  $current = (Get-MaesterAdoPipelineInventory -Identity $Identity -Configuration $Configuration -Parameters $Parameters).pipeline
+    [Parameter(Mandatory)][hashtable]$Parameters, $ExpectedPipeline, [string]$CreatedPipelineId, [string]$AccessToken)
+  $current = (Get-MaesterAdoPipelineInventory -Identity $Identity -Configuration $Configuration -Parameters $Parameters -AccessToken $AccessToken).pipeline
   if ($CreatedPipelineId) {
-    if ($CreatedPipelineId -notmatch '^[1-9][0-9]*$' -or -not $current -or [string]$current.id -cne $CreatedPipelineId) {
+    if ($CreatedPipelineId -notmatch '^[1-9][0-9]*$' -or -not $current -or -not [string]::Equals([string]$current.id, $CreatedPipelineId, [StringComparison]::Ordinal)) {
       throw 'Created pipeline could not be read back against the approved exact targets.'
     }
   } elseif ($ExpectedPipeline) {
-    if (-not $current -or [string]$current.id -cne [string]$ExpectedPipeline.id -or
-        [string]$current.revision -cne [string]$ExpectedPipeline.revision) {
+    if (-not $current -or -not [string]::Equals([string]$current.id, [string]$ExpectedPipeline.id, [StringComparison]::Ordinal) -or
+        -not [string]::Equals([string]$current.revision, [string]$ExpectedPipeline.revision, [StringComparison]::Ordinal)) {
       throw 'Pipeline identity or definition revision changed after approval.'
     }
   } elseif ($current) { throw 'A pipeline appeared after the reviewed creation plan; review a fresh plan.' }
   return $current
 }
-function Get-MaesterAdoAccessDelta {
-  param($Identity, [hashtable]$Parameters)
-  $s = $Identity.snapshot
-  $operations = @(); $inventory = [ordered]@{}
-  foreach ($resource in @(@{ type = 'endpoint'; id = $s.endpoint.id }, @{ type = 'repository'; id = "$($s.project.id).$($s.repository.id)" })) {
-    $uri = "$($s.root)/pipelines/pipelinePermissions/$($resource.type)/$($resource.id)?api-version=7.1-preview.1"
-    $permissions = Invoke-MaesterAdoRequest -Uri $uri -TenantId $Parameters.TenantId
-    if ($null -eq (Get-MaesterAdoProperty $permissions 'allPipelines') -or $null -eq (Get-MaesterAdoProperty $permissions.allPipelines 'authorized')) { throw 'Unreadable Azure DevOps pipeline authorization inventory.' }
-    $inventory[$resource.type] = $permissions
-    if ($permissions.allPipelines.authorized -ne $true) {
-      $operations += @{ method = 'PATCH'; uri = $uri; body = @{ allPipelines = @{ authorized = $true }; pipelines = @() }; consequence = "Authorize every pipeline in the exact selected project to use this $($resource.type)." }
+function Get-MaesterAdoPipelinePermission {
+  param([string]$Uri, [string]$ResourceType, [string]$ResourceId, [string]$TenantId, [string]$AccessToken)
+  $response = Invoke-MaesterAdoRequest -Uri $Uri -TenantId $TenantId -AccessToken $AccessToken
+  $resource = Get-MaesterAdoProperty $response 'resource'
+  $all = Get-MaesterAdoProperty $response 'allPipelines'
+  $pipelines = Get-MaesterAdoProperty $response 'pipelines'
+  if ((Get-MaesterAdoProperty $resource 'id') -ine $ResourceId -or (Get-MaesterAdoProperty $resource 'type') -ine $ResourceType -or
+      $pipelines -isnot [Collections.IList] -or
+      ($null -ne $all -and (Get-MaesterAdoProperty $all 'authorized') -isnot [bool])) {
+    throw "Unreadable Azure DevOps $ResourceType authorization for the exact selected resource."
+  }
+  $seen = [Collections.Generic.HashSet[int]]::new()
+  foreach ($entry in $pipelines) {
+    $id = 0
+    if ([string](Get-MaesterAdoProperty $entry 'id') -cnotmatch '^[1-9][0-9]*$' -or
+        -not [int]::TryParse([string]$entry.id, [ref]$id) -or -not $seen.Add($id) -or
+        (Get-MaesterAdoProperty $entry 'authorized') -isnot [bool]) {
+      throw "Malformed or duplicate Azure DevOps $ResourceType pipeline authorization."
     }
   }
-  [ordered]@{ inventory = $inventory; operations = $operations; consequence = 'Existing project-wide pipeline access is preserved; newly needed project-wide access requires exact aggregate plan approval.' }
+  [ordered]@{ allPipelines = $all; pipelines = @($pipelines | Sort-Object { [int]$_.id }) }
 }
+
+function Get-MaesterAdoAccessDelta {
+  param($Identity, [hashtable]$Parameters, $Pipeline, [switch]$Owned, [string]$AccessToken)
+  $s = $Identity.snapshot
+  foreach ($guid in @($s.project.id, $s.repository.id, $s.endpoint.id)) { Assert-MaesterAdoGuid ([string]$guid) ResourceId }
+  $root = "https://dev.azure.com/$($Parameters.Organization)/$($s.project.id)/_apis"
+  foreach ($resource in @(@{ type = 'repository'; id = "$($s.project.id).$($s.repository.id)" }, @{ type = 'endpoint'; id = $s.endpoint.id })) {
+    $uri = "$root/pipelines/pipelinePermissions/$($resource.type)/$($resource.id)?api-version=7.1-preview.1"
+    $before = Get-MaesterAdoPipelinePermission -Uri $uri -ResourceType $resource.type -ResourceId $resource.id -TenantId $Parameters.TenantId -AccessToken $AccessToken
+    $authorized = (Get-MaesterAdoProperty $before.allPipelines 'authorized') -eq $true -or
+      ($Pipeline -and @($before.pipelines | Where-Object { $_.id -eq $Pipeline.id -and $_.authorized }).Count -eq 1)
+    if ($Pipeline -and -not $Owned -and -not $authorized) {
+      throw "Existing pipeline $($Pipeline.id) has no authorized access to the selected $($resource.type)."
+    }
+    [ordered]@{ uri = $uri; type = $resource.type; id = $resource.id; before = $before; grantRequired = -not $authorized }
+  }
+}
+
+function Test-MaesterAdoPermissionMatch {
+  param($First, $Second)
+  $firstJson = ConvertTo-Json -InputObject $First -Depth 15 -Compress -WarningAction Stop
+  $secondJson = ConvertTo-Json -InputObject $Second -Depth 15 -Compress -WarningAction Stop
+  [System.Text.Json.Nodes.JsonNode]::DeepEquals(
+    [System.Text.Json.Nodes.JsonNode]::Parse($firstJson),
+    [System.Text.Json.Nodes.JsonNode]::Parse($secondJson))
+}
+
 function Invoke-MaesterAdoAccessDelta {
-  param($Delta, [hashtable]$Parameters, [Parameter(Mandatory)][string]$AccessToken)
-  foreach ($op in $Delta.operations) {
-    $null = Invoke-MaesterAdoRequest -Uri $op.uri -TenantId $Parameters.TenantId -Method $op.method -Body $op.body -AccessToken $AccessToken
-    $readback = Invoke-MaesterAdoRequest -Uri $op.uri -TenantId $Parameters.TenantId -AccessToken $AccessToken
-    if ($readback.allPipelines.authorized -ne $true) { throw 'Azure DevOps pipeline authorization could not be verified.' }
+  param([object[]]$Delta, $Pipeline, [bool]$Owned, [hashtable]$Parameters, [Parameter(Mandatory)][string]$AccessToken)
+  foreach ($entry in $Delta) {
+    $read = @{ Uri = $entry.uri; ResourceType = $entry.type; ResourceId = $entry.id; TenantId = $Parameters.TenantId; AccessToken = $AccessToken }
+    $before = Get-MaesterAdoPipelinePermission @read
+    if (-not (Test-MaesterAdoPermissionMatch $before $entry.before)) {
+      throw 'Azure DevOps pipeline access changed. Review a fresh publication plan before granting access.'
+    }
+    if (-not $entry.grantRequired) { continue }
+    if (-not $Owned -or [string]$Pipeline.id -cnotmatch '^[1-9][0-9]*$') { throw 'A pipeline grant requires the exact owned definition.' }
+    if (@($before.pipelines | Where-Object { $_.id -eq $Pipeline.id -and $_.authorized }).Count) { continue }
+    $payload = @{ pipelines = @(@{ id = [int]$Pipeline.id; authorized = $true }) } | ConvertTo-Json -Depth 5 -Compress
+    $response = Invoke-AdoRestMethod -Method PATCH -Uri $entry.uri -TenantId $Parameters.TenantId -Payload $payload -AccessToken $AccessToken
+    if ($response.StatusCode -notin @(200,204)) { throw "Azure DevOps rejected the selected $($entry.type) grant (HTTP $($response.StatusCode))." }
+    $after = Get-MaesterAdoPipelinePermission @read
+    $beforeOther = @($before.pipelines | Where-Object id -ne $Pipeline.id)
+    $afterOther = @($after.pipelines | Where-Object id -ne $Pipeline.id)
+    if (@($after.pipelines | Where-Object { $_.id -eq $Pipeline.id -and $_.authorized }).Count -ne 1 -or
+        -not (Test-MaesterAdoPermissionMatch $before.allPipelines $after.allPipelines) -or
+        -not (Test-MaesterAdoPermissionMatch $beforeOther $afterOther)) {
+      throw 'Azure DevOps permission readback did not preserve the previous grants and acknowledge the selected definition.'
+    }
   }
 }
 function Assert-MaesterAdoTokenOperator {

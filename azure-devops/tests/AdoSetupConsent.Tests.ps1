@@ -10,9 +10,7 @@ Describe 'Reviewed deployment setup access (offline)' {
     InModuleScope Maester-AdoSetupConsent {
       function script:Invoke-GraphRestRequest { }
       function script:Get-MaesterAdoIdentity { }
-      function script:Get-MaesterAdoAccessDelta { }
       function script:Get-MaesterGraphSetupClientId { }
-      function script:Invoke-MaesterAdoAccessDelta { }
       function script:Get-ServicePrincipal { }
       function script:Get-ManagementRoleAssignment { }
       function script:New-ServicePrincipal { }
@@ -49,8 +47,6 @@ Describe 'Reviewed deployment setup access (offline)' {
         [pscustomobject]@{ principalId = $script:testState.principal; principal = [pscustomobject]@{ id = $script:testState.principal; appId = $script:testState.app; displayName = 'runtime-app'; servicePrincipalType = 'Application' }; inventory = @{ endpoint = 'verified' }; grantTarget = @{ TargetType = 'FederatedApplication'; ExpectedApplicationId = $script:testState.app; ExpectedApplicationObjectId = $script:testState.app; ExpectedFederatedCredentialIssuer = 'https://vstoken.dev.azure.com/organization'; ExpectedFederatedCredentialSubject = 'sc://org/project/connection' } }
       }
       Mock Get-MaesterGraphSetupClientId { '99999999-9999-4999-8999-999999999999' }
-      Mock Get-MaesterAdoAccessDelta { @{ inventory = @{}; operations = @() } }
-      Mock Invoke-MaesterAdoAccessDelta { }
       # Scope fake script resolution to the planner and its apply path.
       Mock Join-Path {
         $global:setupGrantFixture
