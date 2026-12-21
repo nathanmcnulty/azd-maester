@@ -10,19 +10,20 @@ from pathlib import Path
 
 
 REVISIONS = {
-    "reference": "2379aad1aaa62213756279a271f48a3c197df475",
-    "function": "e788efd1ee016e84c1c7ad11c9289ad526fc9371",
-    "container": "a5890d490817b51629a508b4c834e3f7308808a8",
-    "automation": "0457822e8d8440e80bf1a42b0b23e62dbd74ac84",
+    "reference": "dbb0e9fa97ef2c7937a5c6bd170cf41ee520e11d",
+    "function": "0c8f859a7dae18487c18ef1a715dfa724f45eafb",
+    "container": "750edc576f55912d94a897bf3e18a7e7a98e4b9d",
+    "automation": "3a6825e30b6cd910f1f961245276a5737c8c1e81",
     "ado": "b3de6606c37ea0b2566e92c1304cb4cdd3459112",
 }
 SWA_REVISION = "d64d4d66143e1b71866fd312bdd916f6786e4958"
 SWA_SOURCE = "examples/swa-report-viewer"
 SWA_REPOSITORY = "https://github.com/nathanmcnulty/azd-reference"
 PESTER_TESTS = {
-    "function": ("SwaPublisher", "SwaLifecycle", "DriftIsolation", "CustomTests"),
-    "container": ("CustomTests", "DriftRun", "DriftInputs", "DriftIsolation"),
-    "automation": ("DriftIsolation", "SwaViewer"),
+    "function": ("SwaPublisher", "SwaLifecycle", "DriftIsolation", "DriftInputs",
+                 "FunctionValidation", "CustomTests"),
+    "container": ("CustomTests", "DriftRun", "DriftInputs", "DriftIsolation", "ApprovedDriftStaging"),
+    "automation": ("DriftIsolation", "SwaViewer", "AutomationCaddyPublisher", "TargetGuardEntrypoints"),
     "ado": ("DriftRun", "DriftInputs", "DriftIsolation", "DriftOutputScope", "CustomTests", "CustomPipeline"),
 }
 
