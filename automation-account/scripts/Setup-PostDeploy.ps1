@@ -416,6 +416,52 @@ function Read-RetainedWeeklySchedule {
   ConvertTo-MaesterCanonicalJson $schedule.properties
 }
 
+$jobScheduleUri = "$expectedAutomationAccountId/jobSchedules/$($jobScheduleId)?api-version=2023-11-01"
+
+function Read-RetainedJobSchedulePropertiesSha256 {
+  param($Account, $ListedJobSchedule, [switch]$RequireEmptyCloudAssociation)
+
+  $exact = Invoke-RestMethod -Method GET -Uri "https://management.azure.com$jobScheduleUri" -Headers $armHeaders
+  if ($exact -is [array] -or ($exact -isnot [pscustomobject] -and $exact -isnot [System.Collections.IDictionary])) {
+    throw 'The exact Automation association detail must be a single object.'
+  }
+  $continuation = ([pscustomobject]$exact).PSObject.Properties['nextLink']
+  if ($continuation -and $null -ne $continuation.Value -and
+      ($continuation.Value -isnot [string] -or $continuation.Value -cne '')) {
+    throw 'The exact Automation association detail is incomplete.'
+  }
+  Assert-MaesterOwnershipReceiptTarget -ExpectedAccountId $expectedAutomationAccountId -ExpectedPrincipalId $principalId `
+    -ExpectedJobScheduleId $jobScheduleId -Account $Account -JobSchedule $exact
+  if ($RequireEmptyCloudAssociation) {
+    $properties = [pscustomobject]$exact.properties
+    $parameters = $properties.PSObject.Properties['parameters']
+    $worker = $properties.PSObject.Properties['runOn']
+    foreach ($link in @($properties.schedule, $properties.runbook)) {
+      if ($link -is [array] -or ($link -isnot [pscustomobject] -and $link -isnot [System.Collections.IDictionary]) -or
+          ([pscustomobject]$link).name -isnot [string]) {
+        throw 'The fresh Automation association must have scalar linkage names in single objects.'
+      }
+    }
+    if (-not $parameters -or
+        ($null -ne $parameters.Value -and (ConvertTo-MaesterCanonicalJson $parameters.Value) -cne '{}') -or
+        ($worker -and $null -ne $worker.Value -and ($worker.Value -isnot [string] -or $worker.Value -cne ''))) {
+      throw 'The fresh Automation association must have scalar linkage names, empty parameters and cloud execution.'
+    }
+  }
+  $exactProperties = ConvertTo-MaesterJobSchedulePropertiesJson $exact.properties
+  if ($null -ne $ListedJobSchedule) {
+    $listed = [pscustomobject]$ListedJobSchedule.properties
+    # A null List parameter bag can be a projection. Exact GET still binds every saved value.
+    $comparison = if ($listed.PSObject.Properties['parameters'] -and $null -eq $listed.parameters) {
+      ConvertTo-MaesterJobSchedulePropertiesJson $exact.properties -OmitParameterValues
+    } else { $exactProperties }
+    if ((ConvertTo-MaesterJobSchedulePropertiesJson $listed) -cne $comparison) {
+      throw 'The existing Automation association properties disagree with the inventory.'
+    }
+  }
+  [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($exactProperties))).ToLowerInvariant()
+}
+
 function Get-RetainedRunbookPublicationPlan {
   Assert-RetainedAutomationSelection
   $live = Get-MaesterPostDeployAutomationState
@@ -454,7 +500,7 @@ function Get-RetainedRunbookPublicationPlan {
       runbookMetadata = $runbookMetadata
       weeklyAssociationId = $jobScheduleId
       existingAssociation = [bool]$live.Resources.Existing
-      associationProperties = if ($live.Resources.Existing) { ConvertTo-MaesterJobSchedulePropertiesJson $live.Resources.JobSchedule.properties } else { $null }
+      associationPropertiesSha256 = if ($live.Resources.Existing) { Read-RetainedJobSchedulePropertiesSha256 -Account $live.Account -ListedJobSchedule $live.Resources.JobSchedule } else { $null }
       scheduleProperties = Read-RetainedWeeklySchedule
     }
   [pscustomobject]@{ Plan = $plan; Publish = $replaceRequired }
@@ -481,7 +527,7 @@ if ($ApprovedPublicationPlanHash -cne $currentPublication.Plan.planHash) {
 }
 Assert-MaesterConsentPlanApproval -Plan $currentPublication.Plan -ApprovedPlanHash $ApprovedPublicationPlanHash
 $existingAutomationResources = $currentPublication.Plan.details.existingAssociation
-$originalAssociationProperties = $currentPublication.Plan.details.associationProperties
+$originalAssociationPropertiesSha256 = $currentPublication.Plan.details.associationPropertiesSha256
 $originalScheduleProperties = $currentPublication.Plan.details.scheduleProperties
 if ($currentPublication.Publish) {
   $draftUri = "$expectedAutomationAccountId/runbooks/$runbookName/draft/content?api-version=$armApiVersion"
@@ -534,22 +580,13 @@ if ([string]$finalRunbookRecord['properties']['runtimeEnvironment'] -cne $curren
 if ((Read-RetainedWeeklySchedule) -cne $originalScheduleProperties) {
   throw 'The Automation schedule properties changed during postdeployment.'
 }
-if ($existingAutomationResources -and
-    (ConvertTo-MaesterJobSchedulePropertiesJson $finalAutomationState.Resources.JobSchedule.properties) -cne $originalAssociationProperties) {
-  throw 'The existing Automation association properties changed during final inventory readback.'
-}
 $liveAccount = $finalAutomationState.Account
-$jobScheduleUri = "/subscriptions/$SubscriptionId/resourceGroups/$resolvedResourceGroupName/providers/Microsoft.Automation/automationAccounts/$automationAccountName/jobSchedules/$jobScheduleId`?api-version=2023-11-01"
 if (-not $existingAutomationResources) {
   $jobScheduleBody = @{ properties = @{ schedule = @{ name = 'maester-weekly-sunday' }; runbook = @{ name = $runbookName } } } | ConvertTo-Json -Depth 5
   Invoke-RestMethod -Method PUT -Uri "https://management.azure.com$jobScheduleUri" -Headers $armHeaders -Body $jobScheduleBody -ContentType 'application/json' | Out-Null
+  $null = Read-RetainedJobSchedulePropertiesSha256 -Account $liveAccount -RequireEmptyCloudAssociation
 }
-$verifiedSchedule = Invoke-RestMethod -Method GET -Uri "https://management.azure.com$jobScheduleUri" -Headers $armHeaders
-Assert-MaesterJobScheduleIdentity -ExpectedAccountId $expectedAutomationAccountId -ExpectedJobScheduleId $jobScheduleId -JobSchedule $verifiedSchedule
-Assert-MaesterOwnershipReceiptTarget -ExpectedAccountId $expectedAutomationAccountId -ExpectedPrincipalId $principalId `
-  -ExpectedJobScheduleId $jobScheduleId -Account $liveAccount -JobSchedule $verifiedSchedule
-if ($existingAutomationResources -and
-    (ConvertTo-MaesterJobSchedulePropertiesJson $verifiedSchedule.properties) -cne $originalAssociationProperties) {
+elseif ((Read-RetainedJobSchedulePropertiesSha256 -Account $liveAccount -ListedJobSchedule $finalAutomationState.Resources.JobSchedule) -cne $originalAssociationPropertiesSha256) {
   throw 'The existing Automation association properties changed during postdeployment.'
 }
 # Preserve existing receipts exactly; explicit adoption records a receipt only

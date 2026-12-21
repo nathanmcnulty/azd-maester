@@ -43,11 +43,11 @@
       "path": "automation-account/scripts/Setup-PostDeploy.ps1",
       "sourceRepository": "nathanmcnulty/azd-maester-azureautomation",
       "sourceCommit": "0385b7973435a75922f9ad93b7ac8e053092d2a2",
-      "sha256": "C2EE141B770F9495048D087ED51D164D765C8BDB61A3BF70588B3E3E17EEED8A",
+      "sha256": "48CABD4C74406CCA4A930CBE917F79986160EF44EA5238F42DA8A1034CA5E807",
       "sourceSha256": "7FF0713904C4BFA5108D3314FAA63B289ED000764C5BEF4F5A3109569391B716",
       "sourceMatch": false,
-      "legacyReason": "Retains catalog deployment and owned schedule bindings, verifies selected consent actors, and reviews runbook publication separately against exact bytes and live state.",
-      "previousMaintainedSha256": "266B48FDA32F7A30C148EE01B38C8655C1D3594D94048D589A05AB9CA2113DD3"
+      "legacyReason": "Retains catalog deployment and owned schedule bindings, verifies selected consent actors, and reviews runbook publication separately against exact bytes and live state. Existing association approval binds exact GET properties separately from the List parameter projection.",
+      "previousMaintainedSha256": "C2EE141B770F9495048D087ED51D164D765C8BDB61A3BF70588B3E3E17EEED8A"
     },
     {
       "path": "container-app-job/Dockerfile",
@@ -173,19 +173,21 @@
       "path": "azure-devops/scripts/Invoke-MaesterAzureDevOpsRun.ps1",
       "sourceRepository": "nathanmcnulty/azd-maester-azuredevops",
       "sourceCommit": "ad904219e256e34fc5a809e6f337923f15670da2",
-      "sha256": "2B6865480F95B4E2BBEE076B527FF19EA1509044560EE936F894F8595CE41F9A",
+      "sha256": "16239380599C0D6E6B8DA2CF94271F6E29CBFBC6AA0F71E859BED23834B62893",
       "sourceSha256": "3F489BFDE6478122F57BE2FF4E45C64C4EED964B8478FA9D95DF1810E9CC5425",
       "sourceMatch": false,
-      "previousMaintainedSha256": "31F88D0EDFC7D07BE77A081A768B3098D8BE6AFD7ACC82C0E29B9F7DBA4EDBEF",
-      "legacyReason": "Rejects Maester errors emitted across the retained invocation boundary before accepting report evidence. Isolates the raw JUnit and report per request before accepting evidence."
+      "previousMaintainedSha256": "2B6865480F95B4E2BBEE076B527FF19EA1509044560EE936F894F8595CE41F9A",
+      "legacyReason": "Rejects Maester errors emitted across the retained invocation boundary before accepting report evidence. Isolates the raw JUnit and report per request before accepting evidence. Rejects the locked MT.1024 emergency-account lookup diagnostic before publication."
     },
     {
       "path": "azure-devops/scripts/Maester.AssessmentEvidence.psm1",
       "sourceRepository": "nathanmcnulty/azd-maester-azuredevops",
       "sourceCommit": "ad904219e256e34fc5a809e6f337923f15670da2",
-      "sha256": "E4396FFB5ABBA5F414D0AD232BFA708C9A6C2C96FBBD8A6BF2EBA97E929ED932",
+      "sha256": "5903F88311DA6EF66121B0CCD29337BDD3DD33DAA55F66272A6B7F392B638AA9",
       "sourceSha256": "E4396FFB5ABBA5F414D0AD232BFA708C9A6C2C96FBBD8A6BF2EBA97E929ED932",
-      "sourceMatch": true
+      "sourceMatch": false,
+      "previousMaintainedSha256": "E4396FFB5ABBA5F414D0AD232BFA708C9A6C2C96FBBD8A6BF2EBA97E929ED932",
+      "legacyReason": "Maintained copy shares the approved assessment evidence gate. Rejects the locked MT.1024 emergency-account lookup diagnostic before publication."
     },
     {
       "path": "azure-devops/scripts/Maester.DriftInputs.psm1",
@@ -199,10 +201,11 @@
       "path": "azure-devops/scripts/Maester.DriftRun.psm1",
       "sourceRepository": "nathanmcnulty/azd-maester-azuredevops",
       "sourceCommit": "ad904219e256e34fc5a809e6f337923f15670da2",
-      "sha256": "BF7439DD1A7FFBDDBE10AFE842E1A847EDE8D9AFC54B5063D84CABF48A3AD104",
+      "sha256": "D8960066E832DB023FF252D483FE76B146C618957676D6C4435DBD8E4305F1EF",
       "sourceSha256": "467B3246B4124CAC3C5D2110B097C53FDCF72DF1C702B62B27301C2ABF946A86",
       "sourceMatch": false,
-      "legacyReason": "Rejects Maester errors emitted across the retained invocation boundary before accepting report evidence."
+      "legacyReason": "Rejects Maester errors emitted across the retained invocation boundary before accepting report evidence. Rejects the locked MT.1024 emergency-account lookup diagnostic before publication.",
+      "previousMaintainedSha256": "BF7439DD1A7FFBDDBE10AFE842E1A847EDE8D9AFC54B5063D84CABF48A3AD104"
     },
     {
       "path": "azure-devops/scripts/Maester-AdoBootstrap.psm1",
@@ -403,10 +406,11 @@
       "path": "automation-account/scripts/JobScheduleOwnership.ps1",
       "sourceRepository": "nathanmcnulty/azd-maester-azureautomation",
       "sourceCommit": "0385b7973435a75922f9ad93b7ac8e053092d2a2",
-      "sha256": "E38A172AF7C9934B74AB4E546D6C2818FEB94BBA015788554BF2AE469CF2A007",
+      "sha256": "6565736752E82E931B38BF4920A74A82564251EE00DC289526803E24164FAE0C",
       "sourceSha256": "E38A172AF7C9934B74AB4E546D6C2818FEB94BBA015788554BF2AE469CF2A007",
-      "sourceMatch": true,
-      "previousMaintainedSha256": "CA9931F1493152DB7C43D41404DFAB6126BC0B06EBA0C92BC7EA924E2C194709"
+      "sourceMatch": false,
+      "previousMaintainedSha256": "E38A172AF7C9934B74AB4E546D6C2818FEB94BBA015788554BF2AE469CF2A007",
+      "legacyReason": "Maintained copy validates the selected association identity and compares canonical live properties. Existing association approval binds exact GET properties separately from the List parameter projection."
     },
     {
       "path": "function-app/src/Maester.AssessmentEvidence.psm1",

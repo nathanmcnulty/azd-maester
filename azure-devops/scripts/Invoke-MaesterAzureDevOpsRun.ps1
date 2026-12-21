@@ -716,7 +716,7 @@ try {
     else {
       [Environment]::SetEnvironmentVariable('MAESTER_FOLDER_DRIFT', [System.Management.Automation.Language.NullString]::Value, 'Process')
       # Some upstream diagnostics explicitly continue even when this runner uses Stop.
-      $maesterOutput = @(Invoke-Maester @maesterInvokeParameters 2>&1)
+      $maesterOutput = @(Select-MaesterAssessmentInvocationOutput -Output @(Invoke-Maester @maesterInvokeParameters -Verbose 2>&1 4>&1))
       if (@($maesterOutput | Where-Object { $_ -is [Management.Automation.ErrorRecord] }).Count -gt 0) {
         throw 'assessment.invocationErrors'
       }
