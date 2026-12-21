@@ -5,7 +5,7 @@ Describe 'Retained Automation runbook publication' {
     $wrapper = Join-Path $root 'scripts/Run-AzdPostProvision.ps1'
     $harnessPath = Join-Path $TestDrive 'runbook-publication-harness.ps1'
     @'
-param([string]$LogPath, [string]$Approval, [int]$ScheduleInterval = 1, [switch]$ChangeDraft, [switch]$Existing, [switch]$ChangeRuntime, [switch]$Validate, [switch]$Parameterized, [switch]$ExposeListParameters, [switch]$ChangeFinalParameters, [switch]$ChangeListedRunOn, [switch]$WrongExactAssociation, [string]$ExactDetailShape, [string]$ParameterValue = 'fixture-original', [string]$RequestedGroup = 'rg-test')
+param([string]$LogPath, [string]$Approval, [int]$ScheduleInterval = 1, [switch]$ChangeDraft, [switch]$Existing, [switch]$ChangeRuntime, [switch]$Validate, [switch]$Parameterized, [switch]$ExposeListParameters, [switch]$ChangeFinalParameters, [switch]$ChangeListedRunOn, [switch]$WrongExactAssociation, [string]$ExactDetailShape, [string]$FreshDetail, [string]$ParameterValue = 'fixture-original', [string]$RequestedGroup = 'rg-test')
 $ErrorActionPreference = 'Stop'
 $global:publicationFixture = @{
   subscription = '11111111-1111-4111-8111-111111111111'; tenant = '22222222-2222-4222-8222-222222222222'
@@ -106,6 +106,22 @@ function global:Invoke-RestMethod {
     "$($f.account)/schedules" { return [pscustomobject]@{ value = @($schedule) } }
     "$($f.account)/runbooks" { return [pscustomobject]@{ value = @($runbook) } }
     $f.jobId {
+      if (-not $Existing) {
+        $job.properties.parameters = $null
+        if ($FreshDetail -ceq 'parameters') { $job.properties.parameters = @{ Unexpected = 'fixture' } }
+        if ($FreshDetail -ceq 'missing') { $job.properties.Remove('parameters') }
+        if ($FreshDetail -ceq 'hybrid') { $job.properties.runOn = 'fixture-worker' }
+        if ($FreshDetail -ceq 'typed') { $job.properties.runOn = $false }
+        if ($FreshDetail -ceq 'linkage') {
+          $job.properties.schedule.name = @('maester-weekly-sunday')
+          $job.properties.runbook.name = @('maester-runbook')
+        }
+        if ($FreshDetail -ceq 'wrapped-linkage') {
+          $job.properties.schedule = @([pscustomobject]@{name='maester-weekly-sunday'})
+          $job.properties.runbook = @([pscustomobject]@{name='maester-runbook'})
+        }
+        if ($FreshDetail -ceq 'empty') { $job.properties.parameters = @{}; $job.properties.runOn = '' }
+      }
       if ($WrongExactAssociation) { $job.id = "$($f.account)/jobSchedules/55555555-5555-4555-8555-555555555555" }
       if ($ExactDetailShape -ceq 'array') { return ,@($job) }
       if ($ExactDetailShape -ceq 'partial') { $job | Add-Member -NotePropertyName nextLink -NotePropertyValue 'https://offline.invalid/partial' }
@@ -242,6 +258,24 @@ if ($result) { 'AUTOMATION_TEST_PLAN=' + ($result | ConvertTo-Json -Depth 30 -Co
     $writes.Count | Should -Be 3
     $writes[-1] | Should -Match '^PUT .*/jobSchedules/'
     $writes -join "`n" | Should -Not -Match 'azd set'
+  }
+
+  It 'refuses ownership on fresh <shape> readback' -ForEach @(
+    @{shape='parameters'}, @{shape='missing'}, @{shape='hybrid'}, @{shape='typed'}, @{shape='linkage'}, @{shape='wrapped-linkage'}
+  ) {
+    $output = & pwsh -NoLogo -NoProfile -File $harnessPath -LogPath $log -Approval $plan.planHash -FreshDetail $shape 2>&1
+    $LASTEXITCODE | Should -Be 1
+    $output -join "`n" | Should -Match 'fresh Automation association'
+    $writes = @(Get-Content -LiteralPath $log)
+    $writes.Count | Should -Be 3
+    $writes[-1] | Should -Match '^PUT .*/jobSchedules/'
+    $writes -join "`n" | Should -Not -Match 'azd set'
+  }
+
+  It 'accepts explicit empty parameters and cloud worker on first readback' {
+    $output = & pwsh -NoLogo -NoProfile -File $harnessPath -LogPath $log -Approval $plan.planHash -FreshDetail empty 2>&1
+    $LASTEXITCODE | Should -Be 0 -Because ($output -join "`n")
+    Get-Content -LiteralPath $log | Should -Contain 'azd set AUTOMATION_OWNED_ACCOUNT_ID'
   }
 
   It 'publishes and confirms the approved bytes before schedule attachment and ownership receipts' {
