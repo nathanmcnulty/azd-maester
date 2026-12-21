@@ -3,8 +3,8 @@
 > [!IMPORTANT]
 > **Retained deployment on hold.** Do not use this folder for new deployments
 > or existing environment upgrades. The Maester 2.3.0 runner requires PowerShell 7.6.
-> The ACR recipe stages PowerShell 7.6.6. The default Mariner image and
-> the retained bootstrap and Azure Files delivery still need qualification. See the [migration record](../docs/retained-maester-230-migration.md#container-assessment-follow-through).
+> This candidate uses a private Blob bundle or a digest-pinned ACR image.
+> Both delivery paths still require native qualification. See the [keyless migration record](docs/keyless-runtime-delivery.md).
 
 For a new deployment, initialize the standalone template with
 `azd init -t nathanmcnulty/azd-maester-containerappjob`, then follow the
@@ -13,9 +13,9 @@ from the initialized template root.
 
 The retained catalog design includes:
 
-- Azure Container App Job (PowerShell 7.4 Mariner container)
+- Azure Container App Job with an exact PowerShell 7.6.6 / .NET 10 runtime
 - Managed identity + Graph permissions
-- Runner script mounted via Azure Files volume
+- Execution from a verified private Blob bundle or a digest-pinned ACR image
 - Storage-backed report history (`archive`) and latest pointer (`latest/latest.html`)
 - Optional Azure Container Registry with pre-built image for faster startup
 - Optional App Service + Easy Auth portal in WebApp mode
@@ -29,7 +29,7 @@ The retained interactive preprovision wizard prompts for:
 - Azure RBAC scopes (when Azure is enabled)
 - Optional mail recipient
 
-In non-interactive mode, the retained `preup` hook creates the resource group if `AZURE_RESOURCE_GROUP` is set and the group is missing.
+The retained pre-up hook stops before resource-group preparation. Preprovision also stops before the wizard.
 
 ## Advanced options (optional)
 
@@ -95,47 +95,29 @@ The generated setup summary in `outputs/<env>-setup-summary.md` includes tracked
 
 ## Architecture
 
-```
-┌──────────────────────────────────────────────────────────────────┐
-│ Container App Environment                                        │
-│   ┌────────────────────────────┐   ┌─────────────────────────┐   │
-│   │ Container App Job          │   │ Azure Files Mount       │   │
-│   │ (weekly schedule)          │──▶│ /mnt/scripts            │   │
-│   │ pwsh -File ...ps1          │   │ Invoke-MaesterContainer │   │
-│   │ MI: System-Assigned        │   │ Job.ps1                 │   │
-│   └──────┬─────────────────────┘   └─────────────────────────┘   │
-│          │                                                       │
-└──────────┼───────────────────────────────────────────────────────┘
-           │
-    ┌──────┼──────────────────────────────────────────────┐
-    │      ▼                                              │
-    │  ┌──────────┐  ┌──────────┐  ┌──────────┐           │
-    │  │ Graph    │  │ Storage  │  │ Web App  │ optional  │
-    │  │ + EXO    │  │ archive/ │  │ Easy Auth│           │
-    │  │ + Teams  │  │ latest/  │  │ portal   │           │
-    │  └──────────┘  └──────────┘  └──────────┘           │
-    │                                                     │
-    │  ┌──────────┐                                       │
-    │  │ ACR      │ optional (pre-built image)            │
-    │  └──────────┘                                       │
-    └─────────────────────────────────────────────────────┘
-```
+The default job starts from a digest-pinned Azure PowerShell bootstrap image.
+Its system-assigned identity reads only the pinned bundle from the private
+runtime container. The verified bundle supplies its own PowerShell engine,
+locked modules, and runner. The optional ACR path packages those assets in
+the image. The runtime identity writes reports to the separate archive and
+latest containers.
 
 ## Script map
 
 - azd hooks: `scripts/Run-AzdPreUp.ps1`, `scripts/Run-AzdPreProvision.ps1`, `scripts/Run-AzdPostProvision.ps1`, `scripts/Run-AzdPreDown.ps1`
 - Direct preprovision, setup, and postprovision runs require selecting the target with `azd env select <env>` and passing `-EnvironmentName <env>`; the hook verifies that selection and its Azure scope before changes.
 - Internal setup/validation: `scripts/Setup-PostDeploy.ps1`, `scripts/Invoke-JobValidation.ps1`
-- Container runner script (uploaded to Azure Files): `scripts/Invoke-MaesterContainerJob.ps1`
+- Assessment runner: `scripts/Invoke-MaesterContainerJob.ps1`
+- Separate Blob runtime publication plan: `scripts/Publish-RetainedMaesterRuntime.ps1`
 - For an existing, separately selected host, use `scripts/Setup-PostDeploy.ps1` to review an access plan and apply it only with `-Apply -ApprovedPlanHash`. Access setup leaves the image, runner files, and job execution untouched.
 - Root and nested azd provisioning honor the hold. The retained ACR build script requires an explicit subscription and tenant, and its job update is reserved for a separately approved qualification.
 
 ## Runtime behavior
 
 - Weekly schedule (Sunday midnight UTC). To run at a different time or frequency, edit the `cronExpression` in `infra/main.bicep` (e.g. `'30 6 * * 1'` for Monday 6:30 UTC), then re-run `azd provision`.
-- The held default path still selects the Mariner digest in `infra/main.bicep`.
+- The default Job starts with empty bundle pins and stops until a separately reviewed publication sets them.
 - The optional ACR recipe pins a .NET 10 base, verifies the PowerShell 7.6.6 archive and installs the SHA-256-locked modules. ACR image updates require an immutable image digest.
-- Runner script is always mounted from Azure Files (never baked into image) for easy updates
+- Shared Key is disabled on the candidate storage account. Both runtime modes run without mounted shares.
 - Outputs:
   - `archive/maester-report-<timestamp>.html.gz`
   - `latest/latest.html`
