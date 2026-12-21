@@ -1,11 +1,28 @@
-﻿FROM mcr.microsoft.com/powershell:lts-mariner-2.0@sha256:77d815b197b36e1f9fa454effa4edd405ce793ad5c16e57489316b9637879951
+# Container Apps Jobs use Linux x64; install the exact stable PowerShell release.
+FROM mcr.microsoft.com/dotnet/runtime-deps:10.0-noble@sha256:b1a0b1e8116082810ca5962a25a5fbbbc5c1254562305454f6747122dbf25545
 
-SHELL ["pwsh", "-Command"]
+ENV POWERSHELL_TELEMETRY_OPTOUT=1 DOTNET_CLI_TELEMETRY_OPTOUT=1
+
+RUN test "$(uname -m)" = "x86_64" \
+    && apt-get update \
+    && apt-get install -y --no-install-recommends curl ca-certificates \
+    && curl --fail --show-error --silent --location \
+        https://github.com/PowerShell/PowerShell/releases/download/v7.6.6/powershell-7.6.6-linux-x64.tar.gz \
+        --output /tmp/powershell.tar.gz \
+    && echo "DDBC4A2D113BBD46D283CFEDCBCD117A70CAEFD7673F41F2B4E0000BADF103BC  /tmp/powershell.tar.gz" | sha256sum --check --strict - \
+    && mkdir -p /opt/microsoft/powershell/7 \
+    && tar --extract --gzip --file /tmp/powershell.tar.gz --directory /opt/microsoft/powershell/7 \
+    && chmod +x /opt/microsoft/powershell/7/pwsh \
+    && ln -s /opt/microsoft/powershell/7/pwsh /usr/bin/pwsh \
+    && rm /tmp/powershell.tar.gz \
+    && rm -rf /var/lib/apt/lists/*
+
+SHELL ["pwsh", "-NoLogo", "-NoProfile", "-Command"]
+RUN $ErrorActionPreference = 'Stop'; if ($PSVersionTable.PSVersion.ToString() -cne '7.6.6') { throw 'Unexpected PowerShell runtime.' }
 
 # Download exact package bytes and verify SHA-256 before extraction.
 COPY runtime-packages.lock.json /tmp/runtime-packages.lock.json
 COPY scripts/Install-LockedModules.ps1 /tmp/Install-LockedModules.ps1
-RUN pwsh -NoProfile -File /tmp/Install-LockedModules.ps1 -LockPath /tmp/runtime-packages.lock.json
+RUN $ErrorActionPreference = 'Stop'; & /tmp/Install-LockedModules.ps1 -LockPath /tmp/runtime-packages.lock.json
 
-# Runner script is mounted via Azure Files volume at /mnt/scripts
-# This image only pre-installs modules for faster startup
+# The retained job mounts its reviewed runner at /mnt/scripts.

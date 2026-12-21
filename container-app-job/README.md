@@ -3,8 +3,8 @@
 > [!IMPORTANT]
 > **Retained deployment on hold.** Do not use this folder for new deployments
 > or existing environment upgrades. The Maester 2.3.0 runner requires PowerShell 7.6.
-> The retained Mariner image, bootstrap, and Azure Files delivery paths still
-> need qualification. See the [migration record](../docs/retained-maester-230-migration.md#container-assessment-follow-through).
+> The ACR recipe stages PowerShell 7.6.6. The default Mariner image and
+> the retained bootstrap and Azure Files delivery still need qualification. See the [migration record](../docs/retained-maester-230-migration.md#container-assessment-follow-through).
 
 For a new deployment, initialize the standalone template with
 `azd init -t nathanmcnulty/azd-maester-containerappjob`, then follow the
@@ -128,13 +128,13 @@ The generated setup summary in `outputs/<env>-setup-summary.md` includes tracked
 - Internal setup/validation: `scripts/Setup-PostDeploy.ps1`, `scripts/Invoke-JobValidation.ps1`
 - Container runner script (uploaded to Azure Files): `scripts/Invoke-MaesterContainerJob.ps1`
 - For an existing, separately selected host, use `scripts/Setup-PostDeploy.ps1` to review an access plan and apply it only with `-Apply -ApprovedPlanHash`. Access setup leaves the image, runner files, and job execution untouched.
-- The ACR image build and deployment sources (`scripts/Build-MaesterImage.ps1`, `Dockerfile`) are retained for qualification. Both root and nested azd provisioning honor the deployment hold.
+- Root and nested azd provisioning honor the hold. The retained ACR build script requires an explicit subscription and tenant, and its job update is reserved for a separately approved qualification.
 
 ## Runtime behavior
 
 - Weekly schedule (Sunday midnight UTC). To run at a different time or frequency, edit the `cronExpression` in `infra/main.bicep` (e.g. `'30 6 * * 1'` for Monday 6:30 UTC), then re-run `azd provision`.
-- Default image: an immutable `mcr.microsoft.com/powershell:lts-mariner-2.0` digest with exact SHA-256 verified modules from `runtime-packages.lock.json`. Optional ACR builds resolve a new immutable image digest before updating the job.
-- With `-IncludeACR`: custom image with modules pre-installed (faster startup)
+- The held default path still selects the Mariner digest in `infra/main.bicep`.
+- The optional ACR recipe pins a .NET 10 base, verifies the PowerShell 7.6.6 archive and installs the SHA-256-locked modules. ACR image updates require an immutable image digest.
 - Runner script is always mounted from Azure Files (never baked into image) for easy updates
 - Outputs:
   - `archive/maester-report-<timestamp>.html.gz`

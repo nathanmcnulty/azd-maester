@@ -108,13 +108,29 @@ MAESTER_FOLDER_DRIFT is cleared only during invocation and restored in finally.
 The existing Azure Files publication now includes the required gate module for
 both cached-image and no-ACR paths. Only Maester changes in the package lock.
 
-This is an assessment slice, not a complete Container host migration. The old
-image/delivery design is retained and is not qualified for PowerShell 7.6; the
-runner now fails closed on older engines. Reconcile the standalone reviewed
-7.6.6 image/bootstrap and keyless bundle stack before deployment. Do not deploy
-this slice over the retained scheduled environment. Its deployed source is
-unknown and its Azure Files/Shared Key configuration differs from standalone
-#56. Setup consent, execution-bound receipts, runtime-only validation, native
-image/identity access, report freshness/publication, lifecycle/cancellation and
-owned cleanup remain open. Azure DevOps migration also remains open. No
-identity, role, topology, schedule, network or Azure resource change is made.
+The provisioning hold was documented in `0a9b71b`, enforced in
+`Run-AzdPreProvision.ps1` in `2dfb379`, then moved ahead of nested
+`azd up` resource preparation in `0b68464`. The root guard also reports it.
+The retained deployment hooks stop before preparing resources or running the
+wizard.
+
+The ACR recipe now uses the verified archive and digest-pinned .NET 10
+dependency image from [standalone #75](https://github.com/nathanmcnulty/azd-maester-containerappjob/pull/75).
+The build script adopts the [native Dockerfile path from #78](https://github.com/nathanmcnulty/azd-maester-containerappjob/pull/78),
+revalidates subscription state before the remote build and job update, and
+verifies the management token against the selected tenant and subscription.
+The catalog still mounts its runner via Azure Files and uses Maester 2.3.0.
+The assessment runner already captures emitted errors before publication, which
+covers the failure fixed independently in [standalone #77](https://github.com/nathanmcnulty/azd-maester-containerappjob/pull/77).
+
+The retained no-ACR template still selects Mariner and calls
+`storageAccount.listKeys()` for the environment's Azure Files share. The
+standalone Azure PowerShell image is a bootstrap interpreter whose separate
+PowerShell 7.6.6 engine comes from a verified private bundle. Its [keyless
+delivery](https://github.com/nathanmcnulty/azd-maester-containerappjob/blob/9e8dbeb7ddc2910d6995f393a5ccee7d4a0b21e6/docs/keyless-runtime-migration.md)
+uses a distinct storage, publisher, and managed identity contract. Applying
+the standalone Shared Key prohibition to the current retained template would
+break the required mount. A coordinated delivery migration and native
+qualification remain prerequisites to lifting the hold. The staged ACR recipe
+still needs a build and native startup with the retained mount, 2.3.0 modules,
+workload identity, private report publication, rollback, and owned cleanup.

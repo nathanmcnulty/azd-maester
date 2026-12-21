@@ -52,10 +52,12 @@
     {
       "path": "container-app-job/Dockerfile",
       "sourceRepository": "nathanmcnulty/azd-maester-containerappjob",
-      "sourceCommit": "6aa18dcd359f1f175485f87082cc70cbd2816e79",
-      "sha256": "017D00B1BAB44B5AA3BB34802B2C2D9ECFB635C04A9FA17C1F3C2AB874E3343D",
-      "sourceSha256": "017D00B1BAB44B5AA3BB34802B2C2D9ECFB635C04A9FA17C1F3C2AB874E3343D",
-      "sourceMatch": true
+      "sourceCommit": "9e8dbeb7ddc2910d6995f393a5ccee7d4a0b21e6",
+      "sha256": "8A397B2672E5DA8B39392F0066808DEBD5AE8CAF40E959A785B8C89DE9BE77F1",
+      "sourceSha256": "6D05903881093F7F00B8BE6C36260D250B20C8AD3203BD21FDF71DAF2A311A72",
+      "sourceMatch": false,
+      "legacyReason": "Uses the reviewed standalone PowerShell 7.6.6 build and locked module installation. The retained job still mounts its runner from Azure Files.",
+      "previousMaintainedSha256": "017D00B1BAB44B5AA3BB34802B2C2D9ECFB635C04A9FA17C1F3C2AB874E3343D"
     },
     {
       "path": "container-app-job/infra/main.bicep",
@@ -87,10 +89,12 @@
     {
       "path": "container-app-job/scripts/Build-MaesterImage.ps1",
       "sourceRepository": "nathanmcnulty/azd-maester-containerappjob",
-      "sourceCommit": "6aa18dcd359f1f175485f87082cc70cbd2816e79",
-      "sha256": "F1FEFAA295FC2F364479CA758C6146AFF75BD4E162DCA48CAF34F83CE2FF0B9C",
-      "sourceSha256": "F1FEFAA295FC2F364479CA758C6146AFF75BD4E162DCA48CAF34F83CE2FF0B9C",
-      "sourceMatch": true
+      "sourceCommit": "9e8dbeb7ddc2910d6995f393a5ccee7d4a0b21e6",
+      "sha256": "6DD1FDE266FD044CEA661CB2D986B7DCB779B5AA279103987C8B51965FAE351B",
+      "sourceSha256": "D3163EED4F5A6651D2D3FDE07D79FED8089026D99B773EC4828659DC2C9966CD",
+      "sourceMatch": false,
+      "legacyReason": "Uses the standalone native Dockerfile path and live ARM subscription checks. The retained helper verifies the issued management token tenant and subscription before job discovery.",
+      "previousMaintainedSha256": "F1FEFAA295FC2F364479CA758C6146AFF75BD4E162DCA48CAF34F83CE2FF0B9C"
     },
     {
       "path": "container-app-job/scripts/Invoke-MaesterContainerJob.ps1",

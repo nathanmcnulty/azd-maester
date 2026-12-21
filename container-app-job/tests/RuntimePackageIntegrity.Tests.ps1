@@ -14,8 +14,17 @@ Describe 'Container runtime package integrity' {
       $package.version | Should -Match '^\d+(\.\d+){1,3}$'
       $package.sha256 | Should -Match '^[A-F0-9]{64}$'
     }
-    $dockerfile | Should -Match 'FROM mcr\.microsoft\.com/powershell:[^\s]+@sha256:[a-f0-9]{64}'
     $infra | Should -Match 'mcr\.microsoft\.com/powershell:[^\s\x27]+@sha256:[a-f0-9]{64}'
+  }
+
+  It 'verifies the pinned PowerShell 7.6 archive before installing locked packages' {
+    $dockerfile | Should -Match '(?m)^FROM mcr\.microsoft\.com/dotnet/runtime-deps:10\.0-noble@sha256:[a-f0-9]{64}$'
+    $dockerfile | Should -Match '/releases/download/v7\.6\.6/powershell-7\.6\.6-linux-x64\.tar\.gz'
+    $dockerfile | Should -Match '(?s)[A-F0-9]{64}  /tmp/powershell\.tar\.gz.*sha256sum --check --strict.*tar --extract'
+    $dockerfile | Should -Match "-cne '7\.6\.6'"
+    $dockerfile | Should -Match 'Install-LockedModules\.ps1 -LockPath /tmp/runtime-packages\.lock\.json'
+    $dockerfile | Should -Not -Match '(?m)^CMD '
+    $infra | Should -Match "'/mnt/scripts/Invoke-MaesterContainerJob.ps1'"
   }
 
   It 'rejects changed package bytes before extracting any module files' {
