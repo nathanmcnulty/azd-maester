@@ -53,6 +53,26 @@ if ($Apply -and ([string]::IsNullOrWhiteSpace($PreparedPackagePath) -or $Approve
   throw 'Applying source publication requires the prepared ZIP and its approved plan hash.'
 }
 
+function Set-FunctionFlexArchivePermissions {
+  param([Parameter(Mandatory)][string]$Path)
+
+  # Flex mounts the ZIP under another identity. Adjust entries without changing
+  # source or staging permissions, before calculating the approval hash.
+  $archive = [IO.Compression.ZipFile]::Open($Path, [IO.Compression.ZipArchiveMode]::Update)
+  try {
+    foreach ($entry in $archive.Entries) {
+      $mode = $entry.ExternalAttributes -shr 16
+      $permissions = [IO.UnixFileMode]'GroupRead,OtherRead'
+      if ($entry.FullName.EndsWith('/') -or ($mode -band [int][IO.UnixFileMode]::UserExecute)) {
+        $permissions = $permissions -bor [IO.UnixFileMode]'GroupExecute,OtherExecute'
+      }
+      $entry.ExternalAttributes = $entry.ExternalAttributes -bor ([int]$permissions -shl 16)
+    }
+  } finally {
+    $archive.Dispose()
+  }
+}
+
 $projectRoot = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
 $temporaryRoot = (Resolve-Path -LiteralPath $env:TEMP -ErrorAction Stop).ProviderPath
 if ($PreparedPackagePath) {
@@ -112,6 +132,9 @@ if ($PreparedPackagePath) {
   # Use .NET compression to create the zip reliably
   Add-Type -AssemblyName System.IO.Compression.FileSystem
   [System.IO.Compression.ZipFile]::CreateFromDirectory($stagingPath, $zipPath)
+  if ($Plan -eq 'FC1' -and ($IsLinux -or $IsMacOS)) {
+    Set-FunctionFlexArchivePermissions -Path $zipPath
+  }
 
   $zipSizeKB = [math]::Round((Get-Item $zipPath).Length / 1024, 1)
   Write-Host "Deployment package created: $zipPath ($zipSizeKB KB)"
