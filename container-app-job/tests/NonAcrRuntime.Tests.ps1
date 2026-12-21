@@ -139,8 +139,10 @@ Describe 'Verified operator tokens' {
 Describe 'Coherent job template activation' {
   BeforeEach {
     $script:pinTarget = @{ SubscriptionId='11111111-1111-4111-8111-111111111111'; TenantId='22222222-2222-4222-8222-222222222222'; OperatorObjectId='33333333-3333-4333-8333-333333333333'; RuntimePrincipalId='44444444-4444-4444-8444-444444444444'; ResourceGroupName='test'; JobName='job'; Bundle=@{StorageAccountName='teststorage'; Sha256=('a'*64); BlobName=('bundles/'+('a'*64)+'.zip');Size=100} }
-    $global:RuntimeTest = @{ Gets=0; Body=$null; Changed=$false; WrongPrincipal=$false; WrongReadback=$false }
+    $global:RuntimeTest = @{ Gets=0; Body=$null; Changed=$false; ChangedConfiguration=$false; WrongPrincipal=$false; WrongReadback=$false }
     $global:RuntimeTest.TemplateJson = '{"containers":[{"name":"maester","image":"pinned","env":[{"name":"UNRELATED","value":"preserve"}],"resources":{"cpu":1}}],"volumes":[]}'
+    $global:RuntimeTest.ConfigurationJson = '{"triggerType":"Manual","replicaTimeout":600}'
+    $pinTarget.ExpectedConfigurationHash = Get-MaesterRuntimeTemplateHash ($global:RuntimeTest.ConfigurationJson | ConvertFrom-Json)
     $pinTarget.ExpectedTemplateHash = Get-MaesterRuntimeTemplateHash ($global:RuntimeTest.TemplateJson | ConvertFrom-Json)
     Mock Get-AzCliSubscriptionContext -ModuleName Maester-RuntimeFiles { @{} }
     Mock Get-MaesterPublisherToken -ModuleName Maester-RuntimeFiles { 'fixture-token' }
@@ -150,7 +152,9 @@ Describe 'Coherent job template activation' {
       $template = if ($global:RuntimeTest.Body) { $global:RuntimeTest.Body.properties.template } else { $global:RuntimeTest.TemplateJson | ConvertFrom-Json }
       if ($global:RuntimeTest.Changed -and $global:RuntimeTest.Gets -eq 2) { $template.containers[0].image = 'changed' }
       if ($global:RuntimeTest.WrongReadback -and $global:RuntimeTest.Gets -eq 3) { $template.containers[0].env=@() }
-      @{id='/subscriptions/11111111-1111-4111-8111-111111111111/resourceGroups/test/providers/Microsoft.App/jobs/job';identity=@{principalId=$(if ($global:RuntimeTest.WrongPrincipal) {'wrong'} else {'44444444-4444-4444-8444-444444444444'})};properties=@{template=$template} }
+      $configuration = $global:RuntimeTest.ConfigurationJson | ConvertFrom-Json
+      if ($global:RuntimeTest.ChangedConfiguration -and $global:RuntimeTest.Gets -eq 2) { $configuration.replicaTimeout = 900 }
+      @{id='/subscriptions/11111111-1111-4111-8111-111111111111/resourceGroups/test/providers/Microsoft.App/jobs/job';identity=@{principalId=$(if ($global:RuntimeTest.WrongPrincipal) {'wrong'} else {'44444444-4444-4444-8444-444444444444'})};properties=@{template=$template;configuration=$configuration} }
     }
   }
   It 'sets all pins in one PATCH, preserving unrelated values, with readback' {
@@ -169,6 +173,11 @@ Describe 'Coherent job template activation' {
   }
   It 'rejects a job template already changed since review before writing' {
     $global:RuntimeTest.TemplateJson = $global:RuntimeTest.TemplateJson.Replace('pinned', 'other')
+    { Set-MaesterRuntimeBundlePin @pinTarget } | Should -Throw '*Inspect the selected job*'
+    Should -Invoke Invoke-RestMethod -ModuleName Maester-RuntimeFiles -Times 0 -Exactly -ParameterFilter { $Method -eq 'PATCH' }
+  }
+  It 'rejects configuration drift at the final GET before PATCH' {
+    $global:RuntimeTest.ChangedConfiguration=$true
     { Set-MaesterRuntimeBundlePin @pinTarget } | Should -Throw '*Inspect the selected job*'
     Should -Invoke Invoke-RestMethod -ModuleName Maester-RuntimeFiles -Times 0 -Exactly -ParameterFilter { $Method -eq 'PATCH' }
   }

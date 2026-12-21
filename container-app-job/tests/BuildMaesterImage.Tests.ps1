@@ -6,6 +6,8 @@ Describe 'Maester ACR image target' {
     $tenantId = '22222222-2222-2222-2222-222222222222'
     $resourceGroupName = 'rg-maester-test'
     $deployedJobName = 'caj-maester-verylongen-abc123'
+    $deployedJobId = "/subscriptions/$subscriptionId/resourceGroups/$resourceGroupName/providers/Microsoft.App/jobs/$deployedJobName"
+    $jobIdentity = [pscustomobject]@{ principalId = '33333333-3333-4333-8333-333333333333' }
   }
 
   BeforeEach {
@@ -59,9 +61,9 @@ Describe 'Maester ACR image target' {
     Mock Invoke-RestMethod {
       if ($Method -eq 'GET') {
         return [pscustomobject]@{
-          location = 'eastus2'
+          id = $deployedJobId; location = 'eastus2'
           tags = @{}
-          identity = @{}
+          identity = $jobIdentity
           properties = [pscustomobject]@{
             configuration = [pscustomobject]@{ registries = @() }
             template = [pscustomobject]@{ containers = @([pscustomobject]@{ image = 'old-image'; command = @('/bin/sh','/opt/maester/Start-MaesterContainerJob.sh','acr') }) }
@@ -72,11 +74,12 @@ Describe 'Maester ACR image target' {
 
     & $buildScript $subscriptionId $resourceGroupName 'verylongenvironment' $deployedJobName 'crmaestertest' -TenantId $tenantId
 
-    Should -Invoke Invoke-RestMethod -Times 1 -Exactly -ParameterFilter {
+    Should -Invoke Invoke-RestMethod -Times 2 -Exactly -ParameterFilter {
       $Method -eq 'GET' -and $Uri -like "*/jobs/${deployedJobName}?api-version=*"
     }
     Should -Invoke Invoke-RestMethod -Times 1 -Exactly -ParameterFilter {
-      $Method -eq 'PUT' -and $Uri -like "*/jobs/${deployedJobName}?api-version=*" -and
+      $Method -eq 'PATCH' -and $Uri -like "*/jobs/${deployedJobName}?api-version=*" -and
+      $ContentType -eq 'application/merge-patch+json' -and $Body -notmatch 'triggerType|scheduleTriggerConfig|cronExpression' -and
       $Body -match 'crmaestertest.azurecr.io/maester@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa'
     }
     $global:maesterBuildCalls | Should -Be 1
@@ -91,9 +94,9 @@ Describe 'Maester ACR image target' {
     $global:maesterDisableContextAt = $ContextCheck
     Mock Invoke-RestMethod {
       [pscustomobject]@{
-        location = 'eastus2'
+        id = $deployedJobId; location = 'eastus2'
         tags = @{}
-        identity = @{}
+        identity = $jobIdentity
         properties = [pscustomobject]@{
           configuration = [pscustomobject]@{ registries = @() }
           template = [pscustomobject]@{ containers = @([pscustomobject]@{ image = 'old-image'; command = @('/bin/sh','/opt/maester/Start-MaesterContainerJob.sh','acr') }) }
@@ -105,7 +108,7 @@ Describe 'Maester ACR image target' {
         -EnvironmentName 'verylongenvironment' -ContainerAppJobName $deployedJobName -AcrName 'crmaestertest' } |
       Should -Throw '*must currently be Enabled*'
     $global:maesterBuildCalls | Should -Be $Builds
-    Should -Invoke Invoke-RestMethod -Times 0 -ParameterFilter { $Method -eq 'PUT' }
+    Should -Invoke Invoke-RestMethod -Times 0 -ParameterFilter { $Method -eq 'PATCH' }
   }
 
   It 'rejects an ARM token issued for a different tenant before job discovery' {
@@ -123,7 +126,7 @@ Describe 'Maester ACR image target' {
     @{ JobCommand = @('/bin/sh','-c','bootstrap') }
   ) {
     Mock Invoke-RestMethod {
-      [pscustomobject]@{ properties = [pscustomobject]@{
+      [pscustomobject]@{ id = $deployedJobId; identity = $jobIdentity; properties = [pscustomobject]@{
         template = [pscustomobject]@{ containers = @([pscustomobject]@{ image = 'old'; command = $JobCommand }) }
       } }
     }
@@ -131,15 +134,33 @@ Describe 'Maester ACR image target' {
         -EnvironmentName 'verylongenvironment' -ContainerAppJobName $deployedJobName -AcrName 'crmaestertest' } |
       Should -Throw '*unmounted ACR runtime command*'
     $global:maesterBuildCalls | Should -Be 0
-    Should -Invoke Invoke-RestMethod -Times 0 -ParameterFilter { $Method -eq 'PUT' }
+    Should -Invoke Invoke-RestMethod -Times 0 -ParameterFilter { $Method -eq 'PATCH' }
+  }
+
+  It 'rejects a cron change observed after the image build with zero job writes' {
+    Mock Invoke-RestMethod {
+      $cron = if ($global:maesterBuildCalls) { '*/5 * * * *' } else { '0 0 * * 0' }
+      [pscustomobject]@{
+        id = $deployedJobId; identity = $jobIdentity
+        properties = [pscustomobject]@{
+          configuration = [pscustomobject]@{ triggerType = 'Schedule'; scheduleTriggerConfig = @{ cronExpression = $cron }; registries = @() }
+          template = [pscustomobject]@{ containers = @([pscustomobject]@{ image = 'old-image'; command = @('/bin/sh','/opt/maester/Start-MaesterContainerJob.sh','acr') }) }
+        }
+      }
+    }
+    { & $buildScript -SubscriptionId $subscriptionId -TenantId $tenantId -ResourceGroupName $resourceGroupName `
+        -EnvironmentName 'verylongenvironment' -ContainerAppJobName $deployedJobName -AcrName 'crmaestertest' } |
+      Should -Throw '*changed during the ACR build*'
+    $global:maesterBuildCalls | Should -Be 1
+    Should -Invoke Invoke-RestMethod -Times 0 -Exactly -ParameterFilter { $Method -in 'PUT','PATCH' }
   }
 
   It 'does not update the job if ACR cannot resolve a digest' {
     $global:maesterDigest = 'latest'
     Mock Invoke-RestMethod {
-      if ($Method -eq 'PUT') { throw 'PUT must not be attempted' }
+      if ($Method -eq 'PATCH') { throw 'PUT must not be attempted' }
       [pscustomobject]@{
-        location = 'eastus2'; tags = @{}; identity = @{}
+        id = $deployedJobId; location = 'eastus2'; tags = @{}; identity = $jobIdentity
         properties = [pscustomobject]@{
           configuration = [pscustomobject]@{ registries = @() }
           template = [pscustomobject]@{ containers = @([pscustomobject]@{ image = 'old-image'; command = @('/bin/sh','/opt/maester/Start-MaesterContainerJob.sh','acr') }) }
@@ -148,7 +169,7 @@ Describe 'Maester ACR image target' {
     }
     { & $buildScript -SubscriptionId $subscriptionId -TenantId $tenantId -ResourceGroupName $resourceGroupName -EnvironmentName 'verylongenvironment' -ContainerAppJobName $deployedJobName -AcrName 'crmaestertest' } |
       Should -Throw '*did not return a valid digest*'
-    Should -Invoke Invoke-RestMethod -Times 0 -ParameterFilter { $Method -eq 'PUT' }
+    Should -Invoke Invoke-RestMethod -Times 0 -ParameterFilter { $Method -eq 'PATCH' }
   }
 
   It 'discovers the tagged job for direct invocation' {
@@ -160,9 +181,9 @@ Describe 'Maester ACR image target' {
         ) }
       }
       return [pscustomobject]@{
-        location = 'eastus2'
+        id = $deployedJobId; location = 'eastus2'
         tags = @{}
-        identity = @{}
+        identity = $jobIdentity
         properties = [pscustomobject]@{
           configuration = [pscustomobject]@{ registries = @() }
           template = [pscustomobject]@{ containers = @([pscustomobject]@{ image = 'old-image'; command = @('/bin/sh','/opt/maester/Start-MaesterContainerJob.sh','acr') }) }
@@ -173,7 +194,7 @@ Describe 'Maester ACR image target' {
     & $buildScript -SubscriptionId $subscriptionId -TenantId $tenantId -ResourceGroupName $resourceGroupName `
       -EnvironmentName 'verylongenvironment'
 
-    Should -Invoke Invoke-RestMethod -Times 1 -Exactly -ParameterFilter {
+    Should -Invoke Invoke-RestMethod -Times 2 -Exactly -ParameterFilter {
       $Method -eq 'GET' -and $Uri -like "*/jobs/${deployedJobName}?api-version=*"
     }
     $global:maesterBuildCalls | Should -Be 1
@@ -201,7 +222,7 @@ Describe 'Maester ACR image target' {
         -EnvironmentName 'verylongenvironment'
     } | Should -Throw '*Could not identify one Maester Container App Job*'
     $global:maesterBuildCalls | Should -Be 0
-    Should -Invoke Invoke-RestMethod -Times 0 -Exactly -ParameterFilter { $Method -eq 'PUT' }
+    Should -Invoke Invoke-RestMethod -Times 0 -Exactly -ParameterFilter { $Method -eq 'PATCH' }
   }
 
   It 'rejects ambiguous matching jobs before building' {
@@ -217,7 +238,7 @@ Describe 'Maester ACR image target' {
         -EnvironmentName 'verylongenvironment'
     } | Should -Throw '*Could not identify one Maester Container App Job*'
     $global:maesterBuildCalls | Should -Be 0
-    Should -Invoke Invoke-RestMethod -Times 0 -Exactly -ParameterFilter { $Method -eq 'PUT' }
+    Should -Invoke Invoke-RestMethod -Times 0 -Exactly -ParameterFilter { $Method -eq 'PATCH' }
   }
 
   It 'rejects a partial job list before building' {
@@ -233,7 +254,7 @@ Describe 'Maester ACR image target' {
         -EnvironmentName 'verylongenvironment'
     } | Should -Throw '*Container App Job list is incomplete*'
     $global:maesterBuildCalls | Should -Be 0
-    Should -Invoke Invoke-RestMethod -Times 0 -Exactly -ParameterFilter { $Method -eq 'PUT' }
+    Should -Invoke Invoke-RestMethod -Times 0 -Exactly -ParameterFilter { $Method -eq 'PATCH' }
   }
 
   It 'rejects an unrelated singleton registry before building' {

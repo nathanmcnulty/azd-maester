@@ -92,11 +92,11 @@
       "path": "container-app-job/scripts/Build-MaesterImage.ps1",
       "sourceRepository": "nathanmcnulty/azd-maester-containerappjob",
       "sourceCommit": "9e8dbeb7ddc2910d6995f393a5ccee7d4a0b21e6",
-      "sha256": "93AB58A99FFF8D72793CD0F19E807987257B34116491700CE79B81C0727C0DB6",
+      "sha256": "D9087F4C2F4EE9B3A42E920B079D283F46DF584D5E956749CD291552B21E595F",
       "sourceSha256": "D3163EED4F5A6651D2D3FDE07D79FED8089026D99B773EC4828659DC2C9966CD",
       "sourceMatch": false,
-      "legacyReason": "Verifies the issued ARM token and rejects mounted or non-ACR job commands before an image build.",
-      "previousMaintainedSha256": "6DD1FDE266FD044CEA661CB2D986B7DCB779B5AA279103987C8B51965FAE351B"
+      "legacyReason": "Verifies the ARM token and unmounted ACR Job, rejects identity/configuration/template drift, and merge-patches only container and registry arrays.",
+      "previousMaintainedSha256": "93AB58A99FFF8D72793CD0F19E807987257B34116491700CE79B81C0727C0DB6"
     },
     {
       "path": "container-app-job/scripts/Invoke-MaesterContainerJob.ps1",
@@ -519,18 +519,21 @@
       "path": "container-app-job/scripts/Maester-RuntimeFiles.psm1",
       "sourceRepository": "nathanmcnulty/azd-maester-containerappjob",
       "sourceCommit": "9e8dbeb7ddc2910d6995f393a5ccee7d4a0b21e6",
-      "sha256": "43B5F351499E61B64E1FCDB01B4E6781B8DAD6C6F9FD71E84AD08A0FBC548FFC",
+      "sha256": "EB0E76E2618BC35D46E2641B7D26CBD21371A7E5CB37DB67E8ECF70DADEF7F62",
       "sourceSha256": "3EC0575BAAC5C46D3220E9EE2C7DE7A8C50B8D405C3C53EE0E92F77EC75DE4B1",
       "sourceMatch": false,
-      "legacyReason": "Publishes an approved, already-staged bundle and requires the reviewed Job template hash before pin activation."
+      "legacyReason": "Publishes approved staged bytes and binds pin activation to the reviewed Manual Job configuration and exact template.",
+      "previousMaintainedSha256": "43B5F351499E61B64E1FCDB01B4E6781B8DAD6C6F9FD71E84AD08A0FBC548FFC"
     },
     {
       "path": "container-app-job/scripts/Maester-KeylessMigration.psm1",
       "sourceRepository": "nathanmcnulty/azd-maester-containerappjob",
       "sourceCommit": "9e8dbeb7ddc2910d6995f393a5ccee7d4a0b21e6",
-      "sha256": "1AF8789CCF382EC1E15A8333D7FF5BF7248871CE5C2352D642A71DB1CB641FA9",
+      "sha256": "BEA2E50F09123DCF1257444F4F5A7E5B7F71A4AC85B90BF801E15947473CFFE8",
       "sourceSha256": "1AF8789CCF382EC1E15A8333D7FF5BF7248871CE5C2352D642A71DB1CB641FA9",
-      "sourceMatch": true
+      "sourceMatch": false,
+      "previousMaintainedSha256": "1AF8789CCF382EC1E15A8333D7FF5BF7248871CE5C2352D642A71DB1CB641FA9",
+      "legacyReason": "Requires typed resource-group absence and positive existing-group inventory for publication and receipt migration."
     }
   ],
   "localFiles": [
@@ -591,8 +594,18 @@
     },
     {
       "path": "container-app-job/scripts/Publish-RetainedMaesterRuntime.ps1",
-      "sha256": "1BAF1915F9AC27575C8F9887CB3E64EBF078A89F0F0251ED1816542356029B95",
+      "sha256": "C1B00F28456FC80862852DE587BB23C4827842F82A066A3D80B0C17373134095",
       "reason": "Separate plan-bound keyless publication for the retained catalog. Never grants access or enables provisioning."
+    },
+    {
+      "path": "container-app-job/scripts/Maester-ReceiptMigration.psm1",
+      "sha256": "8F3B3C57E32D2F3868F495344047DF99DF35ADD4DA02BE4A9F843537AA3020B9",
+      "reason": "Validates canonical ownership receipt schema and preserves original inventory when preparing a reviewed successor."
+    },
+    {
+      "path": "container-app-job/scripts/Migrate-RetainedMaesterOwnershipReceipt.ps1",
+      "sha256": "F5EA358342B3176A45DE151025AC83F585B468C9CE4AD0815945C39E752E07A1",
+      "reason": "Uses read-only live keyless inventory and writes a separately approved candidate without replacing the predecessor."
     }
   ]
 }

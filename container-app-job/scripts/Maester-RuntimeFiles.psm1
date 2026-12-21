@@ -195,13 +195,23 @@ function Get-MaesterRuntimeTemplateHash {
   [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($json))).ToLowerInvariant()
 }
 
+function Assert-MaesterRuntimeManualConfiguration {
+  param([Parameter(Mandatory)]$Configuration)
+  if ($Configuration.triggerType -cne 'Manual' -or
+      ($Configuration.PSObject.Properties['scheduleTriggerConfig'] -and $null -ne $Configuration.scheduleTriggerConfig) -or
+      ($Configuration.PSObject.Properties['eventTriggerConfig'] -and $null -ne $Configuration.eventTriggerConfig)) {
+    throw 'Runtime publication requires a verified Manual Job without an active schedule or event trigger.'
+  }
+}
+
 function Set-MaesterRuntimeBundlePin {
   [CmdletBinding()]
   param([Parameter(Mandatory)][guid]$SubscriptionId, [Parameter(Mandatory)][guid]$TenantId,
     [Parameter(Mandatory)][guid]$OperatorObjectId, [Parameter(Mandatory)][string]$ResourceGroupName,
     [Parameter(Mandatory)][ValidatePattern('^[a-zA-Z0-9][a-zA-Z0-9-]*$')][string]$JobName,
     [Parameter(Mandatory)][guid]$RuntimePrincipalId, [Parameter(Mandatory)]$Bundle,
-    [Parameter(Mandatory)][ValidatePattern('^[a-f0-9]{64}$')][string]$ExpectedTemplateHash)
+    [Parameter(Mandatory)][ValidatePattern('^[a-f0-9]{64}$')][string]$ExpectedTemplateHash,
+    [Parameter(Mandatory)][ValidatePattern('^[a-f0-9]{64}$')][string]$ExpectedConfigurationHash)
   $ErrorActionPreference = 'Stop'
   if ($ResourceGroupName -notmatch '^[\p{L}\p{N}_().-]{1,90}(?<!\.)$' -or
       $Bundle.StorageAccountName -cnotmatch '^[a-z0-9]{3,24}$' -or $Bundle.Sha256 -cnotmatch '^[a-f0-9]{64}$' -or
@@ -213,7 +223,11 @@ function Set-MaesterRuntimeBundlePin {
   try {
     $job = Invoke-RestMethod -Method GET -Uri $uri -Headers $headers -MaximumRedirection 0 -ConnectionTimeoutSeconds 120 -OperationTimeoutSeconds 120
     if ($job.id -ine $id -or $job.identity.principalId -ine $RuntimePrincipalId -or @($job.properties.template.containers).Count -ne 1 -or $job.properties.template.containers[0].name -cne 'maester') { throw 'Job target changed.' }
-    if ((Get-MaesterRuntimeTemplateHash $job.properties.template) -cne $ExpectedTemplateHash) { throw 'Job template differs from the approved publication plan.' }
+    Assert-MaesterRuntimeManualConfiguration $job.properties.configuration
+    if ((Get-MaesterRuntimeTemplateHash $job.properties.template) -cne $ExpectedTemplateHash -or
+        (Get-MaesterRuntimeTemplateHash $job.properties.configuration) -cne $ExpectedConfigurationHash) {
+      throw 'Job template or configuration differs from the approved publication plan.'
+    }
     $values = @{
       MAESTER_RUNTIME_STORAGE_ACCOUNT = $Bundle.StorageAccountName
       MAESTER_RUNTIME_BLOB_NAME = $Bundle.BlobName
@@ -226,10 +240,12 @@ function Set-MaesterRuntimeBundlePin {
     $null = Get-AzCliSubscriptionContext -SubscriptionId $SubscriptionId -TenantId $TenantId
     # Jobs 2024-03-01 has no documented ETag/CAS contract. Updates must be serialized.
     $fresh = Invoke-RestMethod -Method GET -Uri $uri -Headers $headers -MaximumRedirection 0 -ConnectionTimeoutSeconds 120 -OperationTimeoutSeconds 120
-    if ($fresh.id -ine $id -or $fresh.identity.principalId -ine $RuntimePrincipalId -or (Get-MaesterRuntimeTemplateHash $fresh.properties.template) -cne $ExpectedTemplateHash) { throw 'Job changed during activation.' }
+    if ($fresh.id -ine $id -or $fresh.identity.principalId -ine $RuntimePrincipalId -or (Get-MaesterRuntimeTemplateHash $fresh.properties.template) -cne $ExpectedTemplateHash -or (Get-MaesterRuntimeTemplateHash $fresh.properties.configuration) -cne $ExpectedConfigurationHash) { throw 'Job changed during activation.' }
     $null = Invoke-RestMethod -Method PATCH -Uri $uri -Headers $headers -Body $body -ContentType 'application/json' -MaximumRedirection 0 -ConnectionTimeoutSeconds 120 -OperationTimeoutSeconds 120
     $verified = Invoke-RestMethod -Method GET -Uri $uri -Headers @{ Authorization = "Bearer $token" } -MaximumRedirection 0 -ConnectionTimeoutSeconds 120 -OperationTimeoutSeconds 120
     if ($verified.id -ine $id -or $verified.identity.principalId -ine $RuntimePrincipalId -or @($verified.properties.template.containers).Count -ne 1 -or $verified.properties.template.containers[0].name -cne 'maester') { throw 'Job identity changed during activation.' }
+    Assert-MaesterRuntimeManualConfiguration $verified.properties.configuration
+    if ((Get-MaesterRuntimeTemplateHash $verified.properties.configuration) -cne $ExpectedConfigurationHash) { throw 'Job configuration changed during activation.' }
     foreach ($name in $values.Keys) {
       $actual = @($verified.properties.template.containers[0].env | Where-Object name -CEQ $name)
       if ($actual.Count -ne 1 -or $actual[0].value -cne $values[$name]) { throw 'Pin verification failed.' }
@@ -237,4 +253,4 @@ function Set-MaesterRuntimeBundlePin {
   } catch { throw 'Runtime job pin update or verification failed. Inspect the selected job before retrying; publication may already be pinned.' }
   finally { $token = $null; $headers.Clear() }
 }
-Export-ModuleMember -Function New-MaesterRuntimeStaging, New-MaesterRuntimeBundle, Publish-MaesterRuntimeFiles, Set-MaesterRuntimeBundlePin, Get-MaesterRuntimeTemplateHash
+Export-ModuleMember -Function New-MaesterRuntimeStaging, New-MaesterRuntimeBundle, Publish-MaesterRuntimeFiles, Set-MaesterRuntimeBundlePin, Get-MaesterRuntimeTemplateHash, Assert-MaesterRuntimeManualConfiguration

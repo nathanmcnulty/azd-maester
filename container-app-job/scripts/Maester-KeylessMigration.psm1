@@ -13,7 +13,13 @@ function Invoke-MaesterMigrationRead {
   try {
     try { $response = Invoke-WebRequest -Method GET -Uri "https://management.azure.com$Path" -Headers @{ Authorization = "Bearer $token" } -MaximumRedirection 0 -SkipHttpErrorCheck -TimeoutSec 60 -OperationTimeoutSeconds 60 -ErrorAction Stop }
     catch { throw 'Unable to read the exact migration target. No migration or provisioning is permitted.' }
-    if ($response.StatusCode -eq 404 -and $Path.Split('?')[0] -ieq $GroupId) { return $null }
+    if ($response.StatusCode -eq 404 -and $Path.Split('?')[0] -ieq $GroupId) {
+      try { $errorBody = $response.Content | ConvertFrom-Json -AsHashtable -ErrorAction Stop }
+      catch { throw 'Unrecognized resource-group absence response.' }
+      if ($errorBody -is [Collections.IDictionary] -and $errorBody['error'] -is [Collections.IDictionary] -and
+          $errorBody['error']['code'] -ceq 'ResourceGroupNotFound') { return $null }
+      throw 'Unrecognized resource-group absence response.'
+    }
     if ($response.StatusCode -ne 200) { throw 'Migration inventory is incomplete. No migration or provisioning is permitted.' }
     try { $value = $response.Content | ConvertFrom-Json -AsHashtable -ErrorAction Stop }
     catch { throw 'Malformed migration inventory. No migration or provisioning is permitted.' }
@@ -28,7 +34,8 @@ function Assert-MaesterKeylessProvisioning {
     [Parameter(Mandatory)][string]$SubscriptionId,
     [Parameter(Mandatory)][string]$TenantId,
     [Parameter(Mandatory)][ValidatePattern('^[A-Za-z0-9_().-]{1,90}(?<!\.)$')][string]$ResourceGroupName,
-    [Parameter(Mandatory)][string]$EnvironmentName
+    [Parameter(Mandatory)][string]$EnvironmentName,
+    [switch]$RequireExistingGroup
   )
   $ErrorActionPreference = 'Stop'
   $values = Get-MaesterDeploymentValues -EnvironmentName $EnvironmentName -SubscriptionId $SubscriptionId -ResourceGroupName $ResourceGroupName
@@ -37,7 +44,10 @@ function Assert-MaesterKeylessProvisioning {
   $groupId = "/subscriptions/$SubscriptionId/resourceGroups/$ResourceGroupName"
   $context = @{ GroupId = $groupId; SubscriptionId = $SubscriptionId; TenantId = $TenantId }
   $group = Invoke-MaesterMigrationRead @context -Path "${groupId}?api-version=2021-04-01"
-  if ($null -eq $group) { return } # Exact RG 404 only; authentication failures are not absence.
+  if ($null -eq $group) {
+    if ($RequireExistingGroup) { throw 'Publication or migration requires positive inventory of an existing resource group.' }
+    return
+  }
   if ($group['id'] -ine $groupId) { throw 'Migration resource-group identity mismatch.' }
   $resources = Invoke-MaesterMigrationRead @context -Path "$groupId/resources?api-version=2021-04-01"
   if (-not $resources.Contains('value') -or $null -eq $resources['value']) { throw 'Missing migration resources inventory.' }
@@ -88,4 +98,4 @@ function Assert-MaesterKeylessProvisioning {
     throw ("Keyless migration requires a separately reviewed, receipt-aware plan before provisioning. Preserve retained shares, grants and prior ownership receipts; this check changes nothing. Blockers: " + ($blockers -join '; '))
   }
 }
-Export-ModuleMember -Function Assert-MaesterKeylessProvisioning
+Export-ModuleMember -Function Assert-MaesterKeylessProvisioning, Invoke-MaesterMigrationRead

@@ -47,6 +47,12 @@ Describe 'Read-only keyless migration guard' {
       { Assert-MaesterKeylessProvisioning @parameters } | Should -Not -Throw
     }
   }
+  It 'requires positive existing-group inventory for publication' {
+    InModuleScope Maester-KeylessMigration {
+      $state.missing = $true
+      { Assert-MaesterKeylessProvisioning @parameters -RequireExistingGroup } | Should -Throw '*positive inventory*'
+    }
+  }
   It 'blocks <Field> without any write path' -ForEach @(@{ Field = 'sharedKey' }, @{ Field = 'volume' }, @{ Field = 'registration' }, @{ Field = 'broadRole' }) {
     InModuleScope Maester-KeylessMigration -Parameters @{ Field = $Field } {
       $state[$Field] = $true
@@ -110,8 +116,18 @@ Describe 'Migration transport boundaries' {
   It 'allows only exact resource-group 404 as absence' {
     InModuleScope Maester-KeylessMigration {
       $transport.status = 404
+      $transport.content = '{"error":{"code":"ResourceGroupNotFound"}}'
       Invoke-MaesterMigrationRead @read -Path "${group}?api-version=2021-04-01" | Should -BeNullOrEmpty
       { Invoke-MaesterMigrationRead @read -Path "$group/resources?api-version=2021-04-01" } | Should -Throw '*incomplete*'
+    }
+  }
+  It 'rejects a 404 that lacks typed resource group absence: <Body>' -ForEach @(
+    @{ Body = '{"error":{"code":"ResourceNotFound"}}' }, @{ Body = '{"value":[]}' }, @{ Body = 'not-json' }
+  ) {
+    InModuleScope Maester-KeylessMigration -Parameters @{ Body = $Body } {
+      $transport.status = 404
+      $transport.content = $Body
+      { Invoke-MaesterMigrationRead @read -Path "${group}?api-version=2021-04-01" } | Should -Throw '*Unrecognized resource-group absence*'
     }
   }
   It 'rejects redirect and denied inventory status <Code>' -ForEach @(301, 302, 401, 403, 500) {

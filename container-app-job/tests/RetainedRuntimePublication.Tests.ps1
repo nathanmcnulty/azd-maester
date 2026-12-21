@@ -15,11 +15,16 @@ function Get-AzCliAccessToken { param($SubscriptionId, $TenantId, $Resource) 'of
 '@
     Set-Content (Join-Path $scripts 'Maester-KeylessMigration.psm1') @'
 function Assert-MaesterKeylessProvisioning {
-  param($SubscriptionId,$TenantId,$ResourceGroupName,$EnvironmentName)
+  param($SubscriptionId,$TenantId,$ResourceGroupName,$EnvironmentName,[switch]$RequireExistingGroup)
+  if (-not $RequireExistingGroup) { throw 'Expected positive existing inventory requirement.' }
   if ($global:PublicationFixture.Blocked) { throw 'Legacy inventory blocker.' }
 }
 '@
     Set-Content (Join-Path $scripts 'Maester-RuntimeFiles.psm1') @'
+function Assert-MaesterRuntimeManualConfiguration {
+  param($Configuration)
+  if ($Configuration.triggerType -cne 'Manual') { throw 'Runtime publication requires a verified Manual Job.' }
+}
 function Get-MaesterRuntimeTemplateHash {
   param($Template)
   $json = $Template | ConvertTo-Json -Depth 50 -Compress
@@ -36,11 +41,11 @@ function New-MaesterRuntimeBundle {
 function Publish-MaesterRuntimeFiles {
   param($SubscriptionId,$TenantId,$ResourceGroupName,$OperatorObjectId,$StorageAccountName,$Bundle)
   $global:PublicationFixture.Writes.Add('Blob')
-  if ($global:PublicationFixture.DriftAfterUpload) { $global:PublicationFixture.Job.properties.template.containers[0].resources.cpu = 2 }
+  if ($global:PublicationFixture.DriftAfterUpload) { $global:PublicationFixture.Job.properties.configuration.replicaTimeout = 900 }
   return $Bundle
 }
 function Set-MaesterRuntimeBundlePin {
-  param($SubscriptionId,$TenantId,$ResourceGroupName,$JobName,$RuntimePrincipalId,$OperatorObjectId,$Bundle,$ExpectedTemplateHash)
+  param($SubscriptionId,$TenantId,$ResourceGroupName,$JobName,$RuntimePrincipalId,$OperatorObjectId,$Bundle,$ExpectedTemplateHash,$ExpectedConfigurationHash)
   $global:PublicationFixture.Writes.Add('Job')
 }
 '@
@@ -73,11 +78,11 @@ function Set-MaesterRuntimeBundlePin {
       Runtime = [pscustomobject]@{id=$runtimeScope;properties=[pscustomobject]@{publicAccess='None'}}
       Job = [pscustomobject]@{
         id=$jobId; name='caj-test'; type='Microsoft.App/jobs'; tags=[pscustomobject]$tags; identity=[pscustomobject]@{type='SystemAssigned';principalId=$principal}
-        properties=[pscustomobject]@{ template=[pscustomobject]@{ containers=@([pscustomobject]@{
+        properties=[pscustomobject]@{ configuration=[pscustomobject]@{ triggerType='Manual'; replicaTimeout=600 }; template=[pscustomobject]@{ containers=@([pscustomobject]@{
           name='maester'; image='mcr.microsoft.com/azure-powershell@sha256:3459545c448b8ae639370b3cf46e1816a3d68a045e45b96ba25e46e8de815581'
           command=@('/bin/sh','-c',[IO.File]::ReadAllText((Join-Path $scripts 'Start-MaesterRuntimeBootstrap.sh')))
-          env=@($settings.Keys | Sort-Object | ForEach-Object { [pscustomobject]@{name=$_;value=$settings[$_]} }); resources=[pscustomobject]@{ cpu=1 }
-        }) } }
+          args=$null; volumeMounts=$null; env=@($settings.Keys | Sort-Object | ForEach-Object { [pscustomobject]@{name=$_;value=$settings[$_]} }); resources=[pscustomobject]@{ cpu=1 }
+        }) ; volumes=$null } }
       }
       Roles = [pscustomobject]@{value=@(
         [pscustomobject]@{id="$runtimeScope/reader";properties=[pscustomobject]@{principalId=$principal;scope=$runtimeScope;roleDefinitionId='/roles/2a2b9908-6ea1-4ae2-8e65-a410df84e7d1'}},
@@ -118,6 +123,13 @@ function Set-MaesterRuntimeBundlePin {
     $global:PublicationFixture.Writes.Count | Should -Be 0
   }
 
+  It 'rejects a schedule enabled after preview with zero writes' {
+    $plan = & $publisher @arguments
+    $plan.details.target.triggerType | Should -BeExactly 'Manual'
+    $global:PublicationFixture.Job.properties.configuration.triggerType = 'Schedule'
+    { & $publisher @arguments -Apply -ApprovedPlanHash $plan.planHash } | Should -Throw '*verified Manual Job*'
+    $global:PublicationFixture.Writes.Count | Should -Be 0
+  }
   It 'reconciles target changes after an upload without attempting activation' {
     $plan = & $publisher @arguments
     $global:PublicationFixture.DriftAfterUpload = $true

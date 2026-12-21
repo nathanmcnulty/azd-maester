@@ -33,7 +33,7 @@ $selection = @{
 }
 
 function Get-KeylessPublicationTarget {
-  Assert-MaesterKeylessProvisioning @selection -TenantId $TenantId
+  Assert-MaesterKeylessProvisioning @selection -TenantId $TenantId -RequireExistingGroup
   $values = Get-MaesterDeploymentValues @selection
   if ($values['AZURE_TENANT_ID'] -ine $TenantId.ToString()) { throw 'The selected environment tenant changed.' }
   $token = Get-AzCliAccessToken -SubscriptionId $SubscriptionId -TenantId $TenantId -Resource 'https://management.azure.com/'
@@ -54,18 +54,20 @@ function Get-KeylessPublicationTarget {
   }
   $job = Resolve-MaesterMainDeploymentTarget @selection @deployment -NameOutput 'containerAppJobName' `
     -PrincipalOutput 'containerAppJobPrincipalId' -ProviderType 'Microsoft.App/jobs' -ApiVersion '2024-03-01'
+  $configuration = $job.properties.configuration
+  Assert-MaesterRuntimeManualConfiguration $configuration
   $template = $job.properties.template
-  if (@($template.containers).Count -ne 1 -or ($template.PSObject.Properties['volumes'] -and @($template.volumes).Count)) {
+  if (@($template.containers).Count -ne 1 -or ($template.PSObject.Properties['volumes'] -and $null -ne $template.volumes -and @($template.volumes).Count)) {
     throw 'The selected job is not an unmounted retained runtime.'
   }
   $container = $template.containers[0]
   $shell = [IO.File]::ReadAllText((Join-Path $PSScriptRoot 'Start-MaesterRuntimeBootstrap.sh'))
   if ($container.name -cne 'maester' -or
       $container.image -cne 'mcr.microsoft.com/azure-powershell@sha256:3459545c448b8ae639370b3cf46e1816a3d68a045e45b96ba25e46e8de815581' -or
-      ($container.PSObject.Properties['volumeMounts'] -and @($container.volumeMounts).Count) -or
+      ($container.PSObject.Properties['volumeMounts'] -and $null -ne $container.volumeMounts -and @($container.volumeMounts).Count) -or
       @($container.command).Count -ne 3 -or $container.command[0] -cne '/bin/sh' -or
       $container.command[1] -cne '-c' -or $container.command[2] -cne $shell -or
-      ($container.PSObject.Properties['args'] -and @($container.args).Count)) {
+      ($container.PSObject.Properties['args'] -and $null -ne $container.args -and @($container.args).Count)) {
     throw 'The selected job is not running the reviewed retained Blob bootstrap.'
   }
   $expected = @{
@@ -111,6 +113,8 @@ function Get-KeylessPublicationTarget {
     jobName = $job.name
     runtimePrincipalId = $job.identity.principalId
     templateHash = Get-MaesterRuntimeTemplateHash $template
+    configurationHash = Get-MaesterRuntimeTemplateHash $configuration
+    triggerType = $configuration.triggerType
     storageAccountId = $storage.id
     storageAccountName = $storage.name
     runtimeReaderAssignmentId = $reader[0].id
@@ -148,6 +152,6 @@ try {
   }
   Set-MaesterRuntimeBundlePin -SubscriptionId $SubscriptionId -TenantId $TenantId -OperatorObjectId $OperatorObjectId `
     -ResourceGroupName $ResourceGroupName -JobName $target.jobName -RuntimePrincipalId $target.runtimePrincipalId `
-    -Bundle $published -ExpectedTemplateHash $target.templateHash
+    -Bundle $published -ExpectedTemplateHash $target.templateHash -ExpectedConfigurationHash $target.configurationHash
   [pscustomobject]@{ PlanHash = $plan.planHash; JobId = $target.jobId; Bundle = $published }
 } finally { Remove-Item -LiteralPath $staging.Path -Recurse -Force }
