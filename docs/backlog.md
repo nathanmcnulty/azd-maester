@@ -7,7 +7,7 @@
 - **Repository:** nathanmcnulty/azd-maester
 - **Source revision:** `9c86e879f43de090f6fbee0fbb5f35ecbc83c374`
 - **Captured:** 2026-10-07
-- **Items:** 11
+- **Items:** 12
 
 ## MCAT-001: Reconcile this backlog with current source and active work
 
@@ -451,169 +451,6 @@ Open GitHub report captured 2026-10-03. Reproduce against the current source and
 
 Review MCAT-006 against the current repository state. Its status or authorization class is not eligible for an actionable generated handoff. Do not claim or execute it without explicit selection, satisfied dependencies, and every required authorization. Never interpret this generated view as approval.
 
-## MCAT-009: Coordinate Caddy viewer delivery in canonical Maester hosts
-
-- **Kind:** maintenance
-- **Priority:** P2
-- **Status:** proposed
-- **Wave:** 4
-- **Authorization:** local-only
-- **Blocker:** _none_
-- **Claim:** _none_
-
-**Problem:**
-
-Discovery is complete but the requested provider remains unimplemented. Future host code belongs in canonical standalone repositories, not retained catalog folders.
-
-**Scope:**
-
-- docs/backlog.json
-- docs/backlog.md
-- docs/report-viewer-design.md
-
-**Acceptance:**
-
-- Coordinate the canonical host tasks azd-maester-azureautomation&colon;MAUTO-006, azd-maester-containerappjob&colon;MCAJ-007, azd-maester-functionapp&colon;MFUNC-007; do not implement the feature in retained legacy folders.
-- Keep this coordination item open until all three host implementations preserve default-off exclusive flags, existing IncludeWebApp behavior, reviewed immutable component distribution and the design permission/publication boundaries.
-- Close only with each host task linked to reviewed code, registered offline checks and separately recorded native authorization, report access, rollback and exact-resource cleanup evidence; discovery or upload alone is insufficient.
-
-**Validation:**
-
-- Validate catalog and host backlog schemas and JSON/Markdown parity; inspect each linked implementation and native evidence before claiming delivery.
-
-**Dependencies:**
-
-- MCAT-004
-
-**Components:**
-
-- _none_
-
-**Sources:**
-
-- docs/report-viewer-design.md
-- https&colon;//github.com/nathanmcnulty/azd-maester-azureautomation/blob/main/docs/backlog.json
-- https&colon;//github.com/nathanmcnulty/azd-maester-containerappjob/blob/main/docs/backlog.json
-- https&colon;//github.com/nathanmcnulty/azd-maester-functionapp/blob/main/docs/backlog.json
-
-**Evidence:**
-
-- _none_
-
-**Review and authorization note:**
-
-Review MCAT-009 against the current repository state. Its status or authorization class is not eligible for an actionable generated handoff. Do not claim or execute it without explicit selection, satisfied dependencies, and every required authorization. Never interpret this generated view as approval.
-
-## MCAT-010: Coordinate SWA Standard viewer delivery in canonical Maester hosts
-
-- **Kind:** maintenance
-- **Priority:** P2
-- **Status:** proposed
-- **Wave:** 4
-- **Authorization:** local-only
-- **Blocker:** _none_
-- **Claim:** _none_
-
-**Problem:**
-
-Discovery is complete but the requested provider remains unimplemented. Future host code belongs in canonical standalone repositories, not retained catalog folders.
-
-**Scope:**
-
-- docs/backlog.json
-- docs/backlog.md
-- docs/report-viewer-design.md
-
-**Acceptance:**
-
-- Coordinate the canonical host tasks azd-maester-azureautomation&colon;MAUTO-007, azd-maester-containerappjob&colon;MCAJ-008, azd-maester-functionapp&colon;MFUNC-008; do not implement the feature in retained legacy folders.
-- Keep this coordination item open until all three host implementations preserve default-off exclusive flags, existing IncludeWebApp behavior, reviewed immutable component distribution and the design permission/publication boundaries.
-- Close only with each host task linked to reviewed code, registered offline checks and separately recorded native authorization, report access, rollback and exact-resource cleanup evidence; discovery or upload alone is insufficient.
-
-**Validation:**
-
-- Validate catalog and host backlog schemas and JSON/Markdown parity; inspect each linked implementation and native evidence before claiming delivery.
-
-**Dependencies:**
-
-- MCAT-005
-
-**Components:**
-
-- _none_
-
-**Sources:**
-
-- docs/report-viewer-design.md
-- https&colon;//github.com/nathanmcnulty/azd-maester-azureautomation/blob/main/docs/backlog.json
-- https&colon;//github.com/nathanmcnulty/azd-maester-containerappjob/blob/main/docs/backlog.json
-- https&colon;//github.com/nathanmcnulty/azd-maester-functionapp/blob/main/docs/backlog.json
-
-**Evidence:**
-
-- _none_
-
-**Review and authorization note:**
-
-Review MCAT-010 against the current repository state. Its status or authorization class is not eligible for an actionable generated handoff. Do not claim or execute it without explicit selection, satisfied dependencies, and every required authorization. Never interpret this generated view as approval.
-
-## MCAT-011: Coordinate optional configuration drift in canonical Maester hosts
-
-- **Kind:** feature
-- **Priority:** P2
-- **Status:** blocked
-- **Wave:** 4
-- **Authorization:** local-only
-- **Blocker:** The selected native targets, approved synthetic input and privacy packets, and host execution, report access, rollback and cleanup evidence remain outstanding.
-- **Claim:** _none_
-
-**Problem:**
-
-The standalone hosts have a shipped source adapter or a draft source candidate. Each selected host still needs the separately authorized native drift and report acceptance.
-
-**Scope:**
-
-- Catalog coordination and the current standalone host acceptance matrix in docs/drift-analysis-design.md
-- Existing standalone host implementations and native qualification issues
-
-**Acceptance:**
-
-- Record exact source and linkage for each selected host. Qualify an immutable approved synthetic data-only packet with target, run, source, hash, and freshness binding.
-- Prove actual locked upstream suite discovery and execution, default-off isolation, and rejection of missing, malformed, empty, or errored evidence.
-- Verify report output privacy and access, successful rollback, and exact owned cleanup on each selected host. Complete at least two real host integrations before extracting a shared adapter. Keep GitHub issue &num;2 open until its acceptance is verified.
-
-**Validation:**
-
-- Canonical backlog schema and JSON/Markdown parity checks.
-- PowerShell 7.6+ and Pester 6.2 synthetic fixtures plus actual upstream suite and host adapter tests as listed in docs/drift-analysis-design.md. No live collection, grant, publication or cleanup from this metadata alone.
-
-**Dependencies:**
-
-- MCAT-006
-
-**Components:**
-
-- _none_
-
-**Sources:**
-
-- docs/drift-analysis-design.md
-- https&colon;//github.com/nathanmcnulty/azd-maester/issues/2
-- https&colon;//github.com/nathanmcnulty/azd-maester-containerappjob/issues/44
-- https&colon;//github.com/nathanmcnulty/azd-maester-azureautomation/issues/38
-- https&colon;//github.com/nathanmcnulty/azd-maester-azureautomation/issues/42
-- https&colon;//github.com/nathanmcnulty/azd-maester-functionapp/issues/38
-- https&colon;//github.com/nathanmcnulty/azd-maester-functionapp/issues/42
-- https&colon;//github.com/nathanmcnulty/azd-maester-azuredevops/issues/32
-
-**Evidence:**
-
-- 2026-12-15 GitHub and repository readback verified Container Apps Job adapter on main, and exact Automation &num;61, Function &num;56 and Azure DevOps &num;26 draft source. Automation &num;38 and Function &num;38 are closed source issues. The four native qualification issues remain open.
-
-**Review and authorization note:**
-
-Review MCAT-011 against the current repository state. Its status or authorization class is not eligible for an actionable generated handoff. Do not claim or execute it without explicit selection, satisfied dependencies, and every required authorization. Never interpret this generated view as approval.
-
 ## MCAT-012: Adopt Maester 2.3 and reviewed consent in retained migration copies
 
 - **Kind:** maintenance
@@ -625,7 +462,7 @@ Review MCAT-011 against the current repository state. Its status or authorizatio
 - **Claim owner:** codex-retained-function-runtime
 - **Claim worktree:** maester-catalog-41
 - **Claim base revision:** `90022774c64a2bd015ba271bd4976dd89aa3c805`
-- **Claim started:** 10/21/2026 05&colon;04&colon;01
+- **Claim started:** 2026-10-21T05&colon;04&colon;01Z
 
 **Problem:**
 
@@ -679,3 +516,170 @@ Standalone reviewed drafts do not update the four retained host copies or shared
 **Review and authorization note:**
 
 Review MCAT-012 against the current repository state. Its status or authorization class is not eligible for an actionable generated handoff. Do not claim or execute it without explicit selection, satisfied dependencies, and every required authorization. Never interpret this generated view as approval.
+
+## MCAT-009: Coordinate Caddy viewer delivery in canonical Maester hosts
+
+- **Kind:** maintenance
+- **Priority:** P2
+- **Status:** proposed
+- **Wave:** 4
+- **Authorization:** local-only
+- **Blocker:** _none_
+- **Claim:** _none_
+
+**Problem:**
+
+Caddy preparation is staged in standalone drafts. Signed image provenance and native authorization, publication and lifecycle acceptance remain open.
+
+**Scope:**
+
+- docs/backlog.json
+- docs/backlog.md
+- docs/report-viewer-design.md
+
+**Acceptance:**
+
+- Coordinate the canonical host tasks azd-maester-azureautomation&colon;MAUTO-006, azd-maester-containerappjob&colon;MCAJ-007, azd-maester-functionapp&colon;MFUNC-007; do not implement the feature in retained legacy folders.
+- Keep this coordination item open until all three host implementations preserve default-off exclusive flags, existing IncludeWebApp behavior, reviewed immutable component distribution and the design permission/publication boundaries.
+- Close only with each host task linked to reviewed code, registered offline checks and separately recorded native authorization, report access, rollback and exact-resource cleanup evidence; discovery or upload alone is insufficient.
+
+**Validation:**
+
+- Validate catalog and host backlog schemas and JSON/Markdown parity; inspect each linked implementation and native evidence before claiming delivery.
+
+**Dependencies:**
+
+- MCAT-004
+
+**Components:**
+
+- _none_
+
+**Sources:**
+
+- docs/report-viewer-design.md
+- https&colon;//github.com/nathanmcnulty/azd-maester-azureautomation/blob/main/docs/backlog.json
+- https&colon;//github.com/nathanmcnulty/azd-maester-containerappjob/blob/main/docs/backlog.json
+- https&colon;//github.com/nathanmcnulty/azd-maester-functionapp/blob/main/docs/backlog.json
+- docs/standalone-migration-verification.md
+
+**Evidence:**
+
+- Reference &num;213 supplies locked Caddy 0.2.2 source. Container &num;85, Function &num;64 and Automation &num;67 are draft consumers. Reference &num;129 records the promotion hold.
+
+**Review and authorization note:**
+
+Review MCAT-009 against the current repository state. Its status or authorization class is not eligible for an actionable generated handoff. Do not claim or execute it without explicit selection, satisfied dependencies, and every required authorization. Never interpret this generated view as approval.
+
+## MCAT-010: Coordinate SWA Standard viewer delivery in canonical Maester hosts
+
+- **Kind:** maintenance
+- **Priority:** P2
+- **Status:** proposed
+- **Wave:** 4
+- **Authorization:** local-only
+- **Blocker:** _none_
+- **Claim:** _none_
+
+**Problem:**
+
+Container Apps Job and Function have merged SWA preparation and lifecycle source. Automation preparation and all three provider qualifications remain open.
+
+**Scope:**
+
+- docs/backlog.json
+- docs/backlog.md
+- docs/report-viewer-design.md
+
+**Acceptance:**
+
+- Coordinate the canonical host tasks azd-maester-azureautomation&colon;MAUTO-007, azd-maester-containerappjob&colon;MCAJ-008, azd-maester-functionapp&colon;MFUNC-008; do not implement the feature in retained legacy folders.
+- Keep this coordination item open until all three host implementations preserve default-off exclusive flags, existing IncludeWebApp behavior, reviewed immutable component distribution and the design permission/publication boundaries.
+- Close only with each host task linked to reviewed code, registered offline checks and separately recorded native authorization, report access, rollback and exact-resource cleanup evidence; discovery or upload alone is insufficient.
+
+**Validation:**
+
+- Validate catalog and host backlog schemas and JSON/Markdown parity; inspect each linked implementation and native evidence before claiming delivery.
+
+**Dependencies:**
+
+- MCAT-005
+
+**Components:**
+
+- _none_
+
+**Sources:**
+
+- docs/report-viewer-design.md
+- https&colon;//github.com/nathanmcnulty/azd-maester-azureautomation/blob/main/docs/backlog.json
+- https&colon;//github.com/nathanmcnulty/azd-maester-containerappjob/blob/main/docs/backlog.json
+- https&colon;//github.com/nathanmcnulty/azd-maester-functionapp/blob/main/docs/backlog.json
+- docs/standalone-migration-verification.md
+
+**Evidence:**
+
+- Container &num;80 and Function &num;70 merged source independently of native acceptance. Automation &num;77 is a draft. The standalone verifier checks both merged consumers against the exact shared Reference SWA source and runs their maintained offline fixtures.
+
+**Review and authorization note:**
+
+Review MCAT-010 against the current repository state. Its status or authorization class is not eligible for an actionable generated handoff. Do not claim or execute it without explicit selection, satisfied dependencies, and every required authorization. Never interpret this generated view as approval.
+
+## MCAT-011: Coordinate optional configuration drift in canonical Maester hosts
+
+- **Kind:** feature
+- **Priority:** P2
+- **Status:** blocked
+- **Wave:** 4
+- **Authorization:** local-only
+- **Blocker:** The selected native targets, approved synthetic input and privacy packets, and host execution, report access, rollback and cleanup evidence remain outstanding.
+- **Claim:** _none_
+
+**Problem:**
+
+The standalone hosts have a shipped source adapter or a draft source candidate. Each selected host still needs the separately authorized native drift and report acceptance.
+
+**Scope:**
+
+- Catalog coordination and the current standalone host acceptance matrix in docs/drift-analysis-design.md
+- Existing standalone host implementations and native qualification issues
+
+**Acceptance:**
+
+- Record exact source and linkage for each selected host. Qualify an immutable approved synthetic data-only packet with target, run, source, hash, and freshness binding.
+- Prove actual locked upstream suite discovery and execution, default-off isolation, and rejection of missing, malformed, empty, or errored evidence.
+- Verify report output privacy and access, successful rollback, and exact owned cleanup on each selected host. Complete at least two real host integrations before extracting a shared adapter. Keep GitHub issue &num;2 open until its acceptance is verified.
+
+**Validation:**
+
+- Canonical backlog schema and JSON/Markdown parity checks.
+- PowerShell 7.6+ and Pester 6.2 synthetic fixtures plus actual upstream suite and host adapter tests as listed in docs/drift-analysis-design.md. No live collection, grant, publication or cleanup from this metadata alone.
+
+**Dependencies:**
+
+- MCAT-006
+
+**Components:**
+
+- _none_
+
+**Sources:**
+
+- docs/drift-analysis-design.md
+- https&colon;//github.com/nathanmcnulty/azd-maester/issues/2
+- https&colon;//github.com/nathanmcnulty/azd-maester-containerappjob/issues/44
+- https&colon;//github.com/nathanmcnulty/azd-maester-azureautomation/issues/38
+- https&colon;//github.com/nathanmcnulty/azd-maester-azureautomation/issues/42
+- https&colon;//github.com/nathanmcnulty/azd-maester-functionapp/issues/38
+- https&colon;//github.com/nathanmcnulty/azd-maester-functionapp/issues/42
+- https&colon;//github.com/nathanmcnulty/azd-maester-azuredevops/issues/32
+- docs/standalone-migration-verification.md
+
+**Evidence:**
+
+- 2026-12-15 GitHub and repository readback verified Container Apps Job adapter on main, and exact Automation &num;61, Function &num;56 and Azure DevOps &num;26 draft source. Automation &num;38 and Function &num;38 are closed source issues. The four native qualification issues remain open.
+- The standalone verification matrix records Container main with the merged &num;82 execution guard and Azure DevOps main with the opt-in runner. Function and Automation keep their enabled adapters in drafts. Native acceptance remains open on all four hosts.
+
+**Review and authorization note:**
+
+Review MCAT-011 against the current repository state. Its status or authorization class is not eligible for an actionable generated handoff. Do not claim or execute it without explicit selection, satisfied dependencies, and every required authorization. Never interpret this generated view as approval.
