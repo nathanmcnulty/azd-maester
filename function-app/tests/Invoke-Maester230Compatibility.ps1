@@ -16,12 +16,12 @@ if ($module.Version -ne [version]'2.3.0') { throw 'The actual reviewed Maester 2
 $bundle = Join-Path $module.ModuleBase 'maester-tests'
 if (@(Get-ChildItem $bundle -Recurse -File -Filter '*.Tests.ps1').Count -ne 519) { throw 'Unexpected bundled 2.3.0 test inventory.' }
 $root = Split-Path $PSScriptRoot -Parent
-$runner = Get-Content (Join-Path $root 'src/MaesterTimerTrigger/run.ps1') -Raw
+$runner = Get-Content (Join-Path $root 'src/MaesterTimerTrigger/Invoke-MaesterRun.ps1') -Raw
 Import-Module (Join-Path $root 'src/Maester.AssessmentEvidence.psm1') -Force
 function Write-Step { param([string]$Message) }
 $configStart = $runner.IndexOf('$pesterConfig = [PesterConfiguration]@{')
-$configEnd = $runner.IndexOf("if (-not", $runner.IndexOf('$maesterInvokeParameters =', $configStart))
 $invokeStart = $runner.IndexOf('Write-Step "Running Invoke-Maester from')
+$configEnd = $invokeStart
 $invokeEnd = $runner.IndexOf("Write-Step 'Invoke-Maester execution completed'", $invokeStart)
 if ($configStart -lt 0 -or $configEnd -le $configStart -or $invokeStart -lt 0 -or $invokeEnd -le $invokeStart) { throw 'Production invocation blocks not found.' }
 $configBlock = [scriptblock]::Create($runner.Substring($configStart, $configEnd - $configStart))

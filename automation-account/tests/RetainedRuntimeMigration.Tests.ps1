@@ -24,6 +24,6 @@ Describe 'Retained Automation 2.3 runtime integration' {
     }
     It 'adds Blob request dates while leaving existing optional mail explicitly unverified' {
         $runbook | Should -Match "'x-ms-date'\s*=\s*\[datetime\]::UtcNow.ToString\('R'"
-        $runbook | Should -Match 'Upstream inline email is configured; delivery is unverified'
+        $runbook | Should -Match 'Delivery remains unverified'
     }
 }

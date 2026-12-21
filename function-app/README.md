@@ -122,7 +122,7 @@ The generated setup summary in `outputs/<env>-setup-summary.md` includes tracked
 - Default plan: FC1 (Flex Consumption) — serverless, pay-per-execution, 30-minute timeout. Alternatively set `FUNCTION_APP_PLAN` to `B1` (App Service Basic). Both supported plans use a 30-minute function timeout.
 - Every hosting plan bundles exact SHA-256 verified modules from `runtime-packages.lock.json`; managed dependencies are disabled. The Functions host uses the constrained 4.32.0 extension bundle from Microsoft's CDN.
 - On-demand validation triggers `MaesterValidationTrigger` with a new request ID and requires a matching private `validation/<request ID>.json` completion receipt. Missing, failed, or timed-out executions fail validation.
-- Runner script: `src/MaesterTimerTrigger/run.ps1`
+- Runner script: `src/MaesterTimerTrigger/Invoke-MaesterRun.ps1`
 - Outputs:
   - `archive/maester-report-<timestamp>.html.gz`
   - `latest/latest.html`
@@ -134,6 +134,19 @@ The generated setup summary in `outputs/<env>-setup-summary.md` includes tracked
 - Lifecycle policy moves `archive` blobs to Cold tier after 180 days and deletes after 365 days
 - Key resources are tagged and protected with `CanNotDelete` locks by default
 - Function App identity uses `Website Contributor` (least privilege for web content publish) on the optional Web App
+
+### Validation timeouts
+
+An HTTP 202 from the Functions admin endpoint only acknowledges the request. Check the private completion receipt and the host logs for the same invocation window. The receipt records the worker's invocation ID. The validation trigger emits these stages without logging the supplied payload or trigger metadata.
+
+| Last stage | Where to investigate |
+| --- | --- |
+| No stage | Check host indexing, trigger enablement, and queue decoding before the PowerShell entrypoint. |
+| `InvalidRequest` | The entrypoint received a string that could not be parsed as a nonempty GUID. The queue binding decodes the Base64 storage message before passing the GUID string to PowerShell. |
+| `RunnerDispatch` or `RunnerFailed` | Check the runner's exception and the last `MaesterImport` event. The locked module name, version, stage and elapsed milliseconds identify imports that started, completed or failed. |
+| `RunnerReturned` | Check the private receipt. The stage only records that the runner returned. |
+
+For a disposable diagnostic run, capture the `Function.MaesterValidationTrigger` information logs and the Functions host logs through teardown. If the app has no diagnostic sink, temporarily enable file logging with the setting `AzureFunctionsJobHost__logging__fileLoggingMode=always` and restore the prior setting before cleanup. Inspect the matching message in the poison queue if no receipt arrives.
 
 ## Security recommendations
 

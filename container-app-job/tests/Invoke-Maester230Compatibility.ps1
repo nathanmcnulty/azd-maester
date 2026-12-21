@@ -20,8 +20,8 @@ $runner = Get-Content (Join-Path $root 'scripts/Invoke-MaesterContainerJob.ps1')
 Import-Module (Join-Path $root 'scripts/Maester.AssessmentEvidence.psm1') -Force
 
 $configStart = $runner.IndexOf('$pesterConfig = [PesterConfiguration]@{')
-$configEnd = $runner.IndexOf("if (-not", $runner.IndexOf('$maesterInvokeParameters =', $configStart))
 $invokeStart = $runner.IndexOf('Write-Output "Running Invoke-Maester from')
+$configEnd = $invokeStart
 $invokeEnd = $runner.IndexOf("Write-Output 'Invoke-Maester execution completed.'", $invokeStart)
 if ($configStart -lt 0 -or $configEnd -le $configStart -or $invokeStart -lt 0 -or $invokeEnd -le $invokeStart) { throw 'Production invocation blocks not found.' }
 $configBlock = [scriptblock]::Create($runner.Substring($configStart, $configEnd - $configStart))

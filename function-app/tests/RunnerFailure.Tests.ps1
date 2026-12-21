@@ -6,7 +6,7 @@ Describe 'Maester runner result boundary' {
   }
   BeforeAll {
     $repoRoot = Split-Path $PSScriptRoot -Parent
-    $runnerPath = Join-Path $repoRoot 'src/MaesterTimerTrigger/run.ps1'
+    $runnerPath = Join-Path $repoRoot 'src/MaesterTimerTrigger/Invoke-MaesterRun.ps1'
     $source = Get-Content -LiteralPath $runnerPath -Raw
     $start = $source.IndexOf('Write-Step "Running Invoke-Maester')
     $end = $source.IndexOf('# Publish to web app', $start)

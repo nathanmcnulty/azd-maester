@@ -50,6 +50,7 @@ jobs:
         }
 
   - task: AzureCLI@2
+    name: MaesterExecution
     displayName: Run Maester
     inputs:
       azureSubscription: '$(ServiceConnection)'
@@ -74,15 +75,16 @@ jobs:
         -PermissionProfile "$(PermissionProfile)"
         -FailOnTestFailures $(FailOnTestFailures)
 
-  - publish: $(System.DefaultWorkingDirectory)/test-results
+  - publish: $(MaesterExecution.AssessmentDirectory)
     displayName: Publish Maester Html Report
     artifact: TestResults
-    condition: always()
+    condition: and(always(), eq(variables['MaesterExecution.AssessmentReady'], 'true'))
 
   - task: PublishTestResults@2
     displayName: Publish Pester Test Results
-    condition: always()
+    condition: and(always(), eq(variables['MaesterExecution.AssessmentReady'], 'true'))
     inputs:
       testResultsFormat: JUnit
-      testResultsFiles: '**/test-results.xml'
+      searchFolder: '$(MaesterExecution.AssessmentDirectory)'
+      testResultsFiles: 'test-results.xml'
       failTaskOnFailedTests: false

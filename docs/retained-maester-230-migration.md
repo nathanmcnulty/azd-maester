@@ -91,8 +91,57 @@ The existing catalog Automation validator remains job-status/stream-based.
 It does not gain the standalone job-content-bound assessment receipt protocol;
 passing offline tests is not end-to-end job-bound assessment verification.
 Reviewed setup-consent, runtime-only validation modes, new failure diagnostics,
-and native host acceptance remain separate work. Existing configured inline mail
-behavior remains opt-in through its prior setting; delivery is not proven.
+and native host acceptance remain separate work.
+
+## Optional mail dispatch
+
+Mail remains held before mail-specific token acquisition, rendering, claim
+requests or dispatch. Recipient configuration remains available. Azure DevOps
+still requires an explicit mail capability and reports `mail.CutoverHeld` when
+it is requested. Ordinary report publication keeps its assessment gates.
+
+Offline protocol tests use inert transports. The candidate claims in the
+private `latest` container using the existing Storage OAuth scope. Only a
+numeric 201 without an error code grants a fresh claim. An exact typed conflict
+suppresses replay. Claim and dispatch requests disable client retries and
+redirects. A lost response remains uncertain, and the claim is retained. A
+crash after claiming may suppress an unsent notification. An HTTP 202 leaves
+delivery unverified.
+
+### First use or migration
+
+The superseded draft used the same execution digest under
+`archive/maester-mail-dispatch/<lane>/<digest>.json`. Archive lifecycle deletes
+objects after 365 days. An absent archive marker can therefore mean an earlier
+dispatch occurred. Changing the account, claim path or deployment generation
+does not establish that an incoming execution is new.
+
+A fresh deployment can establish a boundary if its reviewed evidence binds
+the exact tenant, host incarnation, deployed source revision, accepted trigger
+and private claim account/container. It must establish that no older worker,
+queue message, schedule occurrence or pipeline retry can run under the new
+boundary. A reused deployment needs an independently established fence or a
+complete durable tombstone inventory. An archive listing cannot reconstruct
+expired claims. If older claim locations could have been used, a surviving
+claim in any of them suppresses dispatch. A denied, missing or ambiguous
+historical lookup leaves the execution held unless independent evidence has
+already excluded that execution from historical dispatch. A cutover must
+prevent older producers from writing while history is reconciled.
+
+| Lane | Evidence a future admission check needs |
+| --- | --- |
+| Azure Automation | The provider job record binds the runbook and Automation account incarnation to a job created after the fence. An opaque job GUID alone cannot establish order. |
+| Container Apps Job | The provider execution record binds the exact job incarnation and execution to a creation after the fence. Replicas use that same execution; a name prefix or replica start time cannot establish eligibility. |
+| Function timer | The actual monitored due occurrence is after the fence and comes from the bound app incarnation. A late replay can start after the fence with an older due time. |
+| Function validation | A durable request receipt binds the validation request ID to the app incarnation and issuance after the fence. A newly started worker processing a queued GUID is insufficient. |
+| Azure DevOps | The immutable build record and reviewed organization, project and definition identify a build queued after the fence. A job attempt or a copied build ID cannot establish eligibility. |
+
+The maintained mail callers do not verify these provider records or a protected
+cutover receipt through their existing scopes. None uses a caller-supplied date,
+environment toggle, resource name or successful storage probe as an admission
+decision. The production hold is enforced for both older and newer-looking
+execution keys. The offline tests exercise that hold and separately exercise
+persistent replay after modeled archive expiry. Live mail remains unqualified.
 
 ## Container assessment follow-through
 
@@ -120,18 +169,14 @@ dependency image from [standalone #75](https://github.com/nathanmcnulty/azd-maes
 The build script adopts the [native Dockerfile path from #78](https://github.com/nathanmcnulty/azd-maester-containerappjob/pull/78),
 revalidates subscription state before the remote build and job update, and
 verifies the management token against the selected tenant and subscription.
-The catalog still mounts its runner via Azure Files and uses Maester 2.3.0.
-The assessment runner already captures emitted errors before publication, which
-covers the failure fixed independently in [standalone #77](https://github.com/nathanmcnulty/azd-maester-containerappjob/pull/77).
+The follow-on [retained keyless candidate](../container-app-job/docs/keyless-runtime-delivery.md)
+replaces the template's Shared Key environment registration and job mount. The
+candidate retains Maester 2.3.0. The assessment runner already captures emitted
+errors before publication, which covers the failure fixed independently in
+[standalone #77](https://github.com/nathanmcnulty/azd-maester-containerappjob/pull/77).
 
-The retained no-ACR template still selects Mariner and calls
-`storageAccount.listKeys()` for the environment's Azure Files share. The
-standalone Azure PowerShell image is a bootstrap interpreter whose separate
-PowerShell 7.6.6 engine comes from a verified private bundle. Its [keyless
-delivery](https://github.com/nathanmcnulty/azd-maester-containerappjob/blob/9e8dbeb7ddc2910d6995f393a5ccee7d4a0b21e6/docs/keyless-runtime-migration.md)
-uses a distinct storage, publisher, and managed identity contract. Applying
-the standalone Shared Key prohibition to the current retained template would
-break the required mount. A coordinated delivery migration and native
-qualification remain prerequisites to lifting the hold. The staged ACR recipe
-still needs a build and native startup with the retained mount, 2.3.0 modules,
-workload identity, private report publication, rollback, and owned cleanup.
+The retained provisioning hold remains in place. Existing catalog resources and
+ownership receipts require their own reviewed migration and recovery plan. The
+new Blob and ACR delivery paths require native startup, exact identity and
+publisher access, private assessment/report readback, rollback, and owned
+cleanup before the hold can be reconsidered.

@@ -4,7 +4,9 @@ Assessed 2026-10-15 against catalog revision
 `ba417deae1664e89f996233ddd0e3ced33bab2c4` and open issues
 [#5](https://github.com/nathanmcnulty/azd-maester/issues/5) and
 [#4](https://github.com/nathanmcnulty/azd-maester/issues/4).
-This completes MCAT-004/005 discovery; neither viewer is implemented.
+This records MCAT-004/005 discovery as of October 2026. See the
+[standalone verification matrix](standalone-migration-verification.md) for
+merged source, active drafts and remaining provider evidence.
 The issues contain truncated prices and damaged configuration examples.
 
 ## Scope and compatibility
