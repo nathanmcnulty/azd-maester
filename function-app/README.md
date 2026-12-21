@@ -143,7 +143,7 @@ An HTTP 202 from the Functions admin endpoint only acknowledges the request. Che
 | --- | --- |
 | No stage | Check host indexing, trigger enablement, and queue decoding before the PowerShell entrypoint. |
 | `InvalidRequest` | The entrypoint received a string that could not be parsed as a nonempty GUID. The queue binding decodes the Base64 storage message before passing the GUID string to PowerShell. |
-| `RunnerDispatch` or `RunnerFailed` | Check the runner's exception, including its validation metadata and dependency checks. |
+| `RunnerDispatch` or `RunnerFailed` | Check the runner's exception and the last `MaesterImport` event. The locked module name, version, stage and elapsed milliseconds identify imports that started, completed or failed. |
 | `RunnerReturned` | Check the private receipt. The stage only records that the runner returned. |
 
 For a disposable diagnostic run, capture the `Function.MaesterValidationTrigger` information logs and the Functions host logs through teardown. If the app has no diagnostic sink, temporarily enable file logging with the setting `AzureFunctionsJobHost__logging__fileLoggingMode=always` and restore the prior setting before cleanup. Inspect the matching message in the poison queue if no receipt arrives.
