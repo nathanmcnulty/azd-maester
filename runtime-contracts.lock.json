@@ -158,10 +158,10 @@
       "path": "azure-devops/scripts/Setup-PostDeploy.ps1",
       "sourceRepository": "nathanmcnulty/azd-maester-azuredevops",
       "sourceCommit": "beb69ac1901393d04ca6dcfbfb639865566044f4",
-      "sha256": "BD89F9EE8C4C97E75E753BB653D90FBA05D8E079EC26463D79C373C425E33D22",
+      "sha256": "4F6501156727E12EB08F0D0B3E2728986D82014812B36FA3365AAA2331F022D6",
       "sourceSha256": "77ED8DA6245849D76FC69007813D836DD6B15D979DD1F8E725EC60BD28E043E1",
       "sourceMatch": false,
-      "legacyReason": "Legacy Azure DevOps authorization flow now rejects ambiguous Graph applications and verifies exact storage/Web App identities before role or Easy Auth changes."
+      "legacyReason": "Legacy Azure DevOps authorization flow now rejects ambiguous Graph applications and verifies exact storage/Web App identities before role or Easy Auth changes. Repository staging uses the platform temp directory when TEMP is unset."
     },
     {
       "path": "function-app/infra/main.bicep",
