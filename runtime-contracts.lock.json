@@ -295,10 +295,10 @@
       "path": "function-app/scripts/Deploy-FunctionCode.ps1",
       "sourceRepository": "nathanmcnulty/azd-maester-functionapp",
       "sourceCommit": "8af0fa2ae5fcbcfe78e144c5f3098789f1255512",
-      "sha256": "627E80D20E7207E16599C2D7DFB07E5E1C6A5F8CA895EDC9BA171DB530F972CF",
+      "sha256": "2FB14FC5418CE0C7456D410F166EAD749DF2EC632D56A3424C68E80FB101272D",
       "sourceSha256": "BCB64F1D1A4D77AB6AA7BD46E1F3E854D0ADFED4F3DEE7D76EE128EC1348AE8D",
       "sourceMatch": false,
-      "legacyReason": "Retained Maester 2.3 package contents with separately reviewed exact ZIP and target, refreshed ARM identity, and bounded single submission.",
+      "legacyReason": "Retained Maester 2.3 package contents with separately reviewed exact ZIP and target, refreshed ARM identity, and bounded single submission. Generated Flex ZIPs make Linux entries readable by the host identity.",
       "previousMaintainedSha256": "394D769E7BB57C97756F1DC7A42A15F2669E37728DAEFBF099408BAA710A5310"
     },
     {
