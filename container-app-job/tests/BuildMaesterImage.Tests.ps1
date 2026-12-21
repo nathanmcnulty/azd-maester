@@ -57,7 +57,7 @@ Describe 'Maester ACR image target' {
     Remove-Variable -Name maesterAcrListResponse -Scope Global -ErrorAction SilentlyContinue
   }
 
-  It 'updates the exact deployed name passed by postprovision' {
+  It 'updates the exact deployed Job when the provider omits the registry array' {
     Mock Invoke-RestMethod {
       if ($Method -eq 'GET') {
         return [pscustomobject]@{
@@ -65,7 +65,7 @@ Describe 'Maester ACR image target' {
           tags = @{}
           identity = $jobIdentity
           properties = [pscustomobject]@{
-            configuration = [pscustomobject]@{ registries = @() }
+            configuration = [pscustomobject]@{ triggerType = 'Manual' }
             template = [pscustomobject]@{ containers = @([pscustomobject]@{ image = 'old-image'; command = @('/bin/sh','/opt/maester/Start-MaesterContainerJob.sh','acr') }) }
           }
         }
@@ -79,7 +79,7 @@ Describe 'Maester ACR image target' {
     }
     Should -Invoke Invoke-RestMethod -Times 1 -Exactly -ParameterFilter {
       $Method -eq 'PATCH' -and $Uri -like "*/jobs/${deployedJobName}?api-version=*" -and
-      $ContentType -eq 'application/merge-patch+json' -and $Body -notmatch 'triggerType|scheduleTriggerConfig|cronExpression' -and
+      $ContentType -eq 'application/json' -and $Body -notmatch 'triggerType|scheduleTriggerConfig|cronExpression' -and
       $Body -match 'crmaestertest.azurecr.io/maester@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa'
     }
     $global:maesterBuildCalls | Should -Be 1

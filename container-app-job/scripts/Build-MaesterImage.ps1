@@ -193,7 +193,8 @@ $registryEntry = @{
   server   = $acrLoginServer
   identity = 'system'
 }
-$existingRegistries = @($jobPayload.properties.configuration.registries | Where-Object { $_ -and $_.server })
+$registriesProperty = $jobPayload.properties.configuration.PSObject.Properties['registries']
+$existingRegistries = @(if ($registriesProperty) { $registriesProperty.Value | Where-Object { $_ -and $_.server } })
 $alreadyConfigured = $existingRegistries | Where-Object { $_.server -eq $acrLoginServer }
 $patch = @{ template = @{ containers = $jobPayload.properties.template.containers } }
 if (-not $alreadyConfigured) {
@@ -205,7 +206,7 @@ if (-not $alreadyConfigured) {
 # Serialize changes to the container and registry arrays, which are replaced as units.
 $updateBody = @{ properties = $patch } | ConvertTo-Json -Depth 30 -Compress -WarningAction Stop
 try {
-  Invoke-RestMethod -Method PATCH -Uri "https://management.azure.com$jobPath" -Headers $armHeaders -Body $updateBody -ContentType 'application/merge-patch+json' -MaximumRedirection 0 | Out-Null
+  Invoke-RestMethod -Method PATCH -Uri "https://management.azure.com$jobPath" -Headers $armHeaders -Body $updateBody -ContentType 'application/json' -MaximumRedirection 0 | Out-Null
 }
 catch {
   throw "Failed to update Container App Job image: $($_.Exception.Message)"

@@ -92,7 +92,7 @@
       "path": "container-app-job/scripts/Build-MaesterImage.ps1",
       "sourceRepository": "nathanmcnulty/azd-maester-containerappjob",
       "sourceCommit": "9e8dbeb7ddc2910d6995f393a5ccee7d4a0b21e6",
-      "sha256": "D9087F4C2F4EE9B3A42E920B079D283F46DF584D5E956749CD291552B21E595F",
+      "sha256": "CA7FA524D501462AA0E3F38022767C9E78BE4DE042F3CFB84EBFE74874CFD394",
       "sourceSha256": "D3163EED4F5A6651D2D3FDE07D79FED8089026D99B773EC4828659DC2C9966CD",
       "sourceMatch": false,
       "legacyReason": "Verifies the ARM token and unmounted ACR Job, rejects identity/configuration/template drift, and merge-patches only container and registry arrays.",
