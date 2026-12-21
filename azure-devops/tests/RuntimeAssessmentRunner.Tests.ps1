@@ -127,9 +127,11 @@ Describe 'Complete Azure DevOps runner assessment boundary (offline)' {
   }
   It 'rejects <_> before any publication, mail or successful receipt' -ForEach @('maester-error','permission-error','engine-error','core-skipped','no-report','duplicate-output') {
     $global:RuntimeAssessmentHarness.Mode=$_
+    $global:RuntimeAssessmentHarness.LatestBytes = 'previous private report'
     $global:RuntimeAssessmentHarness.Scopes += 'Mail.Send'
     { & (Join-Path $stagedScripts 'Invoke-MaesterAzureDevOpsRun.ps1') @run -IncludeMailSend true -MailRecipient 'recipient@example.invalid' -FailOnTestFailures false } | Should -Throw '*assessment.*'
     $global:RuntimeAssessmentHarness.Uploads | Should -Be 0
+    $global:RuntimeAssessmentHarness.LatestBytes | Should -BeExactly 'previous private report'
     $global:RuntimeAssessmentHarness.Mail | Should -Be 0
     Test-Path (Join-Path $working 'test-results/assessment-evidence.json') | Should -BeFalse
     $env:MAESTER_FOLDER_DRIFT | Should -Be 'unapproved-inherited-folder'
