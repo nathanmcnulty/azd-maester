@@ -372,7 +372,7 @@
       "path": "function-app/src/MaesterTimerTrigger/Invoke-MaesterRun.ps1",
       "sourceRepository": "nathanmcnulty/azd-maester-functionapp",
       "sourceCommit": "a3f9bc84c9b7551d34734d2a632aa5ea14d19fe2",
-      "sha256": "58AE2B7A9617CDA9B73283D18B5A9688F6A211EF8EE460C9F087AA70257B29C9",
+      "sha256": "357DF5876FA15A65A4BE193DC988E4BE4DAB5F832B1460564AEBF1A79747673A",
       "sourceSha256": "8085F231AFD7C4792473BBAF38B3A375ACDF724549ADBDB57F181271C5D87A50",
       "sourceMatch": false,
       "legacyReason": "The retained Function timer rejects emitted Maester invocation errors before report upload. Gates optional mail on assessment health and a create-only claim in the private latest container and prepares an isolated Graph worker without configured retries. The source holds dispatch pending reviewed cutover evidence. Retains worker invocation identity and traces exact locked imports.",
