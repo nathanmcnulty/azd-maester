@@ -683,9 +683,15 @@ try {
     $outputFolder = $approvedDriftRun.OutputParent
   }
   else {
-    $outputFolder = Join-Path -Path $workingDirectory -ChildPath 'test-results'
-    if (-not (Test-Path -Path $outputFolder)) {
-      New-Item -Path $outputFolder -ItemType Directory -Force | Out-Null
+    $outputRoot = Join-Path -Path $workingDirectory.Path -ChildPath 'test-results'
+    $directory = New-Item -Path $outputRoot -ItemType Directory -Force -ErrorAction Stop
+    if ($directory.Attributes -band [IO.FileAttributes]::ReparsePoint) {
+      throw 'assessment.outputRootReparsePoint'
+    }
+    $runName = 'run-' + [guid]::NewGuid().ToString('N')
+    $outputFolder = (New-Item -Path (Join-Path $directory.FullName $runName) -ItemType Directory -ErrorAction Stop).FullName
+    if ($IsLinux -or $IsMacOS) {
+      [IO.File]::SetUnixFileMode($outputFolder, [IO.UnixFileMode]'UserRead,UserWrite,UserExecute')
     }
   }
 
@@ -742,14 +748,6 @@ try {
 
   $resultsXmlPath = if ($EnableApprovedDrift) { $null } else { Join-Path -Path $outputFolder -ChildPath 'test-results.xml' }
   $latestHtmlPath = if ($EnableApprovedDrift) { $null } else { Join-Path -Path $outputFolder -ChildPath 'latest.html' }
-  # Fixed output names are fresh for this invocation; never select an older report.
-  if (-not $EnableApprovedDrift) {
-    foreach ($name in @('assessment.html','assessment.json','assessment.md','assessment-summary.md','test-results.xml','assessment-evidence.json','latest.html')) {
-      $oldPath = Join-Path $outputFolder $name
-      if (Test-Path -LiteralPath $oldPath) { Remove-Item -LiteralPath $oldPath -Force -ErrorAction Stop }
-    }
-  }
-
   $pesterConfiguration = New-PesterConfiguration
   # Exclude ambient drift before discovery. The explicit approved adapter removes
   # only this exclusion after validating and privately staging approved bytes.
@@ -905,6 +903,12 @@ try {
     Publication = $publication
   }
   $receipt | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath (Join-Path $outputFolder 'assessment-evidence.json') -Encoding utf8 -ErrorAction Stop
+  if (-not $EnableApprovedDrift -and $env:TF_BUILD -eq 'True') {
+    # Select only this validated invocation's outputs in downstream pipeline tasks.
+    $artifactDirectory = $outputFolder.Replace('%', '%AZP25').Replace("`r", '%0D').Replace("`n", '%0A')
+    Write-Host "##vso[task.setvariable variable=AssessmentDirectory;isOutput=true;isReadOnly=true]$artifactDirectory"
+    Write-Host '##vso[task.setvariable variable=AssessmentReady;isOutput=true;isReadOnly=true]true'
+  }
   $failureCount = $assessmentEvidence.Counts.FailedCount
   if ($failureCount -gt 0) {
     $failureMessage = "$failureCount Maester test(s) failed."

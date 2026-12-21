@@ -137,11 +137,11 @@
       "path": "azure-devops/pipelines/template-maester.yml",
       "sourceRepository": "nathanmcnulty/azd-maester-azuredevops",
       "sourceCommit": "ad904219e256e34fc5a809e6f337923f15670da2",
-      "sha256": "2C50B70B55D73AE240222636A687B73172C534DE9D074DF284AAEBF2709B0E18",
+      "sha256": "8FF619DCC0F20B7925F89FEF4AD075D577DAFBBB5686CAB4074B5ADBE4BE2D66",
       "sourceSha256": "914F55968A42EFD88BB244A1D886F3F0AD5B8F6CC25D291AFF25B0C8620E0394",
       "sourceMatch": false,
       "previousMaintainedSha256": "10D86F17A625CF0BF3B6D224309FE084B4CB134C21AA91415E2487EFE26B6D5C",
-      "legacyReason": "Uses the reviewed PowerShell baseline and JUnit publication with the retained setup contract. Independent mail and report-settings approval wiring remains pending."
+      "legacyReason": "Uses the reviewed PowerShell baseline and JUnit publication with the retained setup contract. Independent mail and report-settings approval wiring remains pending. Publishes only validated request-local output."
     },
     {
       "path": "azure-devops/runtime-packages.lock.json",
@@ -173,11 +173,11 @@
       "path": "azure-devops/scripts/Invoke-MaesterAzureDevOpsRun.ps1",
       "sourceRepository": "nathanmcnulty/azd-maester-azuredevops",
       "sourceCommit": "ad904219e256e34fc5a809e6f337923f15670da2",
-      "sha256": "52A7473C5E57A4FF79E5BA8980EF633671AAAC2BC0B1337DB276E8B6C183CA6F",
+      "sha256": "E32A43BD09C6D26B3465733FB8A3C6E128087CB0F36D5C3BB78C8B29B23F80DE",
       "sourceSha256": "3F489BFDE6478122F57BE2FF4E45C64C4EED964B8478FA9D95DF1810E9CC5425",
       "sourceMatch": false,
       "previousMaintainedSha256": "31F88D0EDFC7D07BE77A081A768B3098D8BE6AFD7ACC82C0E29B9F7DBA4EDBEF",
-      "legacyReason": "Rejects Maester errors emitted across the retained invocation boundary before accepting report evidence. Approves at most one optional mail sender call per stable execution after assessment health and a durable archive claim."
+      "legacyReason": "Rejects Maester errors emitted across the retained invocation boundary before accepting report evidence. Approves at most one optional mail sender call per stable execution after assessment health and a durable archive claim. Isolates raw JUnit and report evidence per request."
     },
     {
       "path": "azure-devops/scripts/Maester.AssessmentEvidence.psm1",

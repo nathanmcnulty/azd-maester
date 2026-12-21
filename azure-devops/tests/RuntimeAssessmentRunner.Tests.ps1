@@ -14,7 +14,7 @@ BeforeAll {
   Set-Content (Join-Path $fixtureModuleBase 'maester-tests/fixture.Tests.ps1') '# offline fixture, never executed'
   $fixtureVersions = @{}
   (Get-Content (Join-Path $staged 'runtime-packages.lock.json') -Raw | ConvertFrom-Json).packages | ForEach-Object { $fixtureVersions[$_.name]=$_.version }
-  $envNames = @('idToken','servicePrincipalId','tenantId','AGENT_TEMPDIRECTORY','PSModulePath','BUILD_BUILDID','SYSTEM_TEAMPROJECTID','MAESTER_FOLDER_DRIFT')
+  $envNames = @('idToken','servicePrincipalId','tenantId','AGENT_TEMPDIRECTORY','PSModulePath','BUILD_BUILDID','SYSTEM_TEAMPROJECTID','MAESTER_FOLDER_DRIFT','TF_BUILD')
   $savedEnv = @{}
   foreach ($name in $envNames) { $savedEnv[$name] = [Environment]::GetEnvironmentVariable($name) }
   $savedFunctions = @{}
@@ -76,6 +76,7 @@ Describe 'Complete Azure DevOps runner assessment boundary (offline)' {
       $PesterConfiguration.TestResult.OutputFormat.Value | Should -Be 'JUnitXml'
       $PesterConfiguration.Run.ExcludePath.Value | Should -HaveCount 1
       $env:MAESTER_FOLDER_DRIFT | Should -BeNullOrEmpty
+      $global:RuntimeAssessmentHarness.OutputFolder = $OutputFolder
       $report = Join-Path $OutputFolder 'assessment.html'
       $r = New-TestAssessmentResult $Path
       $r | Add-Member OutputFiles ([pscustomobject]@{OutputHtmlFile=$report})
@@ -94,7 +95,12 @@ Describe 'Complete Azure DevOps runner assessment boundary (offline)' {
       if ($global:RuntimeAssessmentHarness.Mode -ne 'no-report') { Set-Content $report '<html>private fixture</html>' }
       $errors = if ($global:RuntimeAssessmentHarness.Mode -eq 'engine-error') {1} else {0}
       $disabled = if ($global:RuntimeAssessmentHarness.Mode -eq 'core-skipped') {4} else {3}
-      Set-Content $PesterConfiguration.TestResult.OutputPath.Value "<testsuites tests=`"5`" errors=`"$errors`" failures=`"1`" disabled=`"$disabled`" />"
+      if ($global:RuntimeAssessmentHarness.Mode -eq 'late-stale-junit') {
+        $rawXml = '<testsuites tests="5" errors="0" failures="1" disabled="3" />'
+        Set-Content (Join-Path $working 'test-results/test-results.xml') $rawXml
+      } else {
+        Set-Content $PesterConfiguration.TestResult.OutputPath.Value "<testsuites tests=`"5`" errors=`"$errors`" failures=`"1`" disabled=`"$disabled`" />"
+      }
       $r
     }
   }
@@ -112,7 +118,7 @@ Describe 'Complete Azure DevOps runner assessment boundary (offline)' {
   }
   It 'writes source-bound sanitized evidence after healthy policy findings and federation' {
     $null = & (Join-Path $stagedScripts 'Invoke-MaesterAzureDevOpsRun.ps1') @run
-    $r = Get-Content (Join-Path $working 'test-results/assessment-evidence.json') -Raw | ConvertFrom-Json
+    $r = Get-Content (Join-Path $global:RuntimeAssessmentHarness.OutputFolder 'assessment-evidence.json') -Raw | ConvertFrom-Json
     $r.Kind | Should -Be 'MaesterAzureDevOpsAssessment'
     $r.BuildId | Should -Be '12345'
     $r.Runtime.Modules.Maester | Should -Be '2.3.0'
@@ -130,7 +136,7 @@ Describe 'Complete Azure DevOps runner assessment boundary (offline)' {
   }
   It 'keeps Minimal8 visible without removing any tests' {
     $null = & (Join-Path $stagedScripts 'Invoke-MaesterAzureDevOpsRun.ps1') @run -PermissionProfile Minimal
-    $r = Get-Content (Join-Path $working 'test-results/assessment-evidence.json') -Raw | ConvertFrom-Json
+    $r = Get-Content (Join-Path $global:RuntimeAssessmentHarness.OutputFolder 'assessment-evidence.json') -Raw | ConvertFrom-Json
     $r.Permissions.DeclaredReadRoleCount | Should -Be 8
     $r.Assessment.Counts.TotalCount | Should -Be 5
   }
@@ -142,7 +148,7 @@ Describe 'Complete Azure DevOps runner assessment boundary (offline)' {
     $global:RuntimeAssessmentHarness.Uploads | Should -Be 0
     $global:RuntimeAssessmentHarness.LatestBytes | Should -BeExactly 'previous private report'
     $global:RuntimeAssessmentHarness.Mail | Should -Be 0
-    Test-Path (Join-Path $working 'test-results/assessment-evidence.json') | Should -BeFalse
+    Test-Path (Join-Path $global:RuntimeAssessmentHarness.OutputFolder 'assessment-evidence.json') | Should -BeFalse
     $env:MAESTER_FOLDER_DRIFT | Should -Be 'unapproved-inherited-folder'
   }
   It 'preserves the last-good report when Maester emits an authorization error alongside valid evidence' {
@@ -154,24 +160,55 @@ Describe 'Complete Azure DevOps runner assessment boundary (offline)' {
     $global:RuntimeAssessmentHarness.LatestBytes | Should -BeExactly 'previous private report'
     $global:RuntimeAssessmentHarness.Uploads | Should -Be 0
     $caught.Exception.Message | Should -BeExactly 'assessment.invocationErrors'
-    Test-Path (Join-Path $working 'test-results/assessment-evidence.json') | Should -BeFalse
+    Test-Path (Join-Path $global:RuntimeAssessmentHarness.OutputFolder 'assessment-evidence.json') | Should -BeFalse
   }
 
   It 'publishes genuine policy findings when test control flow handles an internal error' {
     $global:RuntimeAssessmentHarness.Mode = 'handled-error'
     $null = & (Join-Path $stagedScripts 'Invoke-MaesterAzureDevOpsRun.ps1') @run
     $global:RuntimeAssessmentHarness.Uploads | Should -Be 2
-    $r = Get-Content (Join-Path $working 'test-results/assessment-evidence.json') -Raw | ConvertFrom-Json
+    $r = Get-Content (Join-Path $global:RuntimeAssessmentHarness.OutputFolder 'assessment-evidence.json') -Raw | ConvertFrom-Json
     $r.Assessment.Counts.FailedCount | Should -Be 1
   }
 
-  It 'uses fresh fixed outputs rather than accepting an old HTML report' {
+  It 'rejects workspace XML written by another request after this request starts' {
+    $global:RuntimeAssessmentHarness.Mode='late-stale-junit'
+    $global:RuntimeAssessmentHarness.LatestBytes='previous private report'
+    $env:TF_BUILD='True'
+    $global:RuntimeAssessmentHarness.Scopes += 'Mail.Send'
+    $caught = $null
+    $lines = @(try { & (Join-Path $stagedScripts 'Invoke-MaesterAzureDevOpsRun.ps1') @run -IncludeMailSend true -MailRecipient 'recipient@example.invalid' 6>&1 } catch { $caught = $_ })
+    $global:RuntimeAssessmentHarness.Uploads | Should -Be 0
+    $global:RuntimeAssessmentHarness.Claims | Should -Be 0
+    $global:RuntimeAssessmentHarness.Mail | Should -Be 0
+    $global:RuntimeAssessmentHarness.LatestBytes | Should -BeExactly 'previous private report'
+    $caught.Exception.Message | Should -BeExactly 'assessment.junitInvalid'
+    ($lines -join "`n") | Should -Not -Match 'variable=AssessmentReady'
+  }
+
+  It 'rejects missing request-local HTML while preserving a previous workspace report' {
     $null = New-Item -ItemType Directory (Join-Path $working 'test-results')
     Set-Content (Join-Path $working 'test-results/assessment.html') 'old report'
     $global:RuntimeAssessmentHarness.Mode='no-report'
     { & (Join-Path $stagedScripts 'Invoke-MaesterAzureDevOpsRun.ps1') @run } | Should -Throw '*reportMissing*'
     $global:RuntimeAssessmentHarness.Uploads | Should -Be 0
   }
+  It 'uses distinct evidence directories for requests sharing a workspace' {
+    $env:TF_BUILD='True'
+    $first = @(& (Join-Path $stagedScripts 'Invoke-MaesterAzureDevOpsRun.ps1') @run 6>&1)
+    $firstPath = $global:RuntimeAssessmentHarness.OutputFolder
+    $firstReceipt = Join-Path $firstPath 'assessment-evidence.json'
+    $hash = (Get-FileHash $firstReceipt).Hash
+    $second = @(& (Join-Path $stagedScripts 'Invoke-MaesterAzureDevOpsRun.ps1') @run 6>&1)
+    $secondPath = $global:RuntimeAssessmentHarness.OutputFolder
+    $secondPath | Should -Not -Be $firstPath
+    foreach ($pair in @(@{Output=$first;Directory=$firstPath},@{Output=$second;Directory=$secondPath})) {
+      ($pair.Output -join "`n") | Should -Match ([regex]::Escape("##vso[task.setvariable variable=AssessmentDirectory;isOutput=true;isReadOnly=true]$($pair.Directory)"))
+      ($pair.Output -join "`n") | Should -Match ([regex]::Escape('##vso[task.setvariable variable=AssessmentReady;isOutput=true;isReadOnly=true]true'))
+    }
+    (Get-FileHash $firstReceipt).Hash | Should -BeExactly $hash
+  }
+
   It 'does not send for a configured recipient or existing grant without explicit opt-in' {
     $global:RuntimeAssessmentHarness.Scopes += 'Mail.Send'
     $null = & (Join-Path $stagedScripts 'Invoke-MaesterAzureDevOpsRun.ps1') @run -MailRecipient 'recipient@example.invalid'
@@ -181,7 +218,7 @@ Describe 'Complete Azure DevOps runner assessment boundary (offline)' {
     $global:RuntimeAssessmentHarness.Scopes += 'Mail.Send'
     $null = & (Join-Path $stagedScripts 'Invoke-MaesterAzureDevOpsRun.ps1') @run -IncludeMailSend true -MailRecipient 'recipient@example.invalid'
     $global:RuntimeAssessmentHarness.Mail | Should -Be 1
-    (Get-Content (Join-Path $working 'test-results/assessment-evidence.json') -Raw | ConvertFrom-Json).Publication.Mail | Should -Be 'UpstreamUnverified'
+    (Get-Content (Join-Path $global:RuntimeAssessmentHarness.OutputFolder 'assessment-evidence.json') -Raw | ConvertFrom-Json).Publication.Mail | Should -Be 'UpstreamUnverified'
   }
   It 'does not resend or produce a success receipt after an uncertain email response' {
     $global:RuntimeAssessmentHarness.Mode='mail-response-lost'
@@ -190,13 +227,13 @@ Describe 'Complete Azure DevOps runner assessment boundary (offline)' {
       Should -Throw '*mail.DispatchUncertain*'
     $global:RuntimeAssessmentHarness.Claims | Should -Be 1
     $global:RuntimeAssessmentHarness.Mail | Should -Be 1
-    Test-Path (Join-Path $working 'test-results/assessment-evidence.json') | Should -BeFalse
+    Test-Path (Join-Path $global:RuntimeAssessmentHarness.OutputFolder 'assessment-evidence.json') | Should -BeFalse
   }
 
   It 'fails a requested publication instead of emitting findings-only evidence' {
     $global:RuntimeAssessmentHarness.Mode='publication-error'
     { & (Join-Path $stagedScripts 'Invoke-MaesterAzureDevOpsRun.ps1') @run -FailOnTestFailures true } | Should -Throw '*offline publication error*'
-    Test-Path (Join-Path $working 'test-results/assessment-evidence.json') | Should -BeFalse
+    Test-Path (Join-Path $global:RuntimeAssessmentHarness.OutputFolder 'assessment-evidence.json') | Should -BeFalse
   }
   It 'blocks existing report-settings-write access before assessment unless explicitly enabled' {
     $global:RuntimeAssessmentHarness.Scopes += 'ReportSettings.ReadWrite.All'
