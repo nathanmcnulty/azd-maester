@@ -5,7 +5,7 @@ Describe 'Retained Automation runbook publication' {
     $wrapper = Join-Path $root 'scripts/Run-AzdPostProvision.ps1'
     $harnessPath = Join-Path $TestDrive 'runbook-publication-harness.ps1'
     @'
-param([string]$LogPath, [string]$Approval, [int]$ScheduleInterval = 1, [switch]$ChangeDraft, [switch]$Existing, [switch]$ChangeRuntime, [switch]$Validate, [switch]$Parameterized, [switch]$ExposeListParameters, [switch]$ChangeFinalParameters, [switch]$ChangeListedRunOn, [string]$ParameterValue = 'fixture-original', [string]$RequestedGroup = 'rg-test')
+param([string]$LogPath, [string]$Approval, [int]$ScheduleInterval = 1, [switch]$ChangeDraft, [switch]$Existing, [switch]$ChangeRuntime, [switch]$Validate, [switch]$Parameterized, [switch]$ExposeListParameters, [switch]$ChangeFinalParameters, [switch]$ChangeListedRunOn, [switch]$WrongExactAssociation, [string]$ParameterValue = 'fixture-original', [string]$RequestedGroup = 'rg-test')
 $ErrorActionPreference = 'Stop'
 $global:publicationFixture = @{
   subscription = '11111111-1111-4111-8111-111111111111'; tenant = '22222222-2222-4222-8222-222222222222'
@@ -105,7 +105,10 @@ function global:Invoke-RestMethod {
     "$($f.account)/jobSchedules" { return [pscustomobject]@{ value = @(if ($f.associated) { $job }) } }
     "$($f.account)/schedules" { return [pscustomobject]@{ value = @($schedule) } }
     "$($f.account)/runbooks" { return [pscustomobject]@{ value = @($runbook) } }
-    $f.jobId { return $job }
+    $f.jobId {
+      if ($WrongExactAssociation) { $job.id = "$($f.account)/jobSchedules/55555555-5555-4555-8555-555555555555" }
+      return $job
+    }
     $f.runbook { return $runbook }
     "$($f.runbook)/content" { return $f.content }
     "$($f.runbook)/draft/content" { if ($f.changeDraft) { return 'foreign draft bytes' }; return $f.draft }
@@ -217,6 +220,16 @@ if ($result) { 'AUTOMATION_TEST_PLAN=' + ($result | ConvertTo-Json -Depth 30 -Co
       ($output -join "`n") -replace '\x1B\[[0-?]*[ -/]*[@-~]' | Should -Match 'deployment target\s+scope|requires verified published local source'
       Test-Path -LiteralPath $log | Should -BeFalse
     }
+  }
+
+  It 'records no ownership if exact association readback after first creation is wrong' {
+    $output = & pwsh -NoLogo -NoProfile -File $harnessPath -LogPath $log -Approval $plan.planHash -WrongExactAssociation 2>&1
+    $LASTEXITCODE | Should -Be 1
+    $output -join "`n" | Should -Match 'association readback does not match'
+    $writes = @(Get-Content -LiteralPath $log)
+    $writes.Count | Should -Be 3
+    $writes[-1] | Should -Match '^PUT .*/jobSchedules/'
+    $writes -join "`n" | Should -Not -Match 'azd set'
   }
 
   It 'publishes and confirms the approved bytes before schedule attachment and ownership receipts' {

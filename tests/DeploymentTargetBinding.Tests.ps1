@@ -272,12 +272,21 @@ Describe 'Exact nested deployment target binding' {
     $preprovision | Should -Not -Match '(?i)az\s+(rest\s+--method\s+DELETE|lock\s+delete)'
     $beforeWrite = $setup.IndexOf('Assert-MaesterJobScheduleWriteTarget', [StringComparison]::Ordinal)
     $put = $setup.IndexOf('Invoke-RestMethod -Method PUT -Uri "https://management.azure.com$jobScheduleUri"', [StringComparison]::Ordinal)
-    $afterWrite = $setup.IndexOf('Assert-MaesterOwnershipReceiptTarget', [StringComparison]::Ordinal)
+    $afterWrite = $setup.IndexOf('$null = Read-RetainedJobSchedulePropertiesSha256 -Account $liveAccount', [StringComparison]::Ordinal)
     $receipt = $setup.IndexOf("Set-MaesterAzdEnvValue -EnvironmentName `$EnvironmentName -Name 'AUTOMATION_OWNED_ACCOUNT_ID'", [StringComparison]::Ordinal)
     $beforeWrite | Should -BeGreaterThan -1
     $put | Should -BeGreaterThan $beforeWrite
     $afterWrite | Should -BeGreaterThan $put
     $receipt | Should -BeGreaterThan $afterWrite
+
+    $helperStart = $setup.IndexOf('function Read-RetainedJobSchedulePropertiesSha256', [StringComparison]::Ordinal)
+    $helperEnd = $setup.IndexOf('function Get-RetainedRunbookPublicationPlan', [StringComparison]::Ordinal)
+    $helperStart | Should -BeGreaterThan -1
+    $helperEnd | Should -BeGreaterThan $helperStart
+    $helper = $setup.Substring($helperStart, $helperEnd - $helperStart)
+    $exactGet = $helper.IndexOf('Invoke-RestMethod -Method GET -Uri "https://management.azure.com$jobScheduleUri"', [StringComparison]::Ordinal)
+    $exactGet | Should -BeGreaterThan -1
+    $helper.IndexOf('Assert-MaesterOwnershipReceiptTarget', [StringComparison]::Ordinal) | Should -BeGreaterThan $exactGet
   }
 
   It 'wires exact output contracts before optional Web App setup in all four modes' -ForEach @('automation-account', 'container-app-job', 'azure-devops', 'function-app') {
