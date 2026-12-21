@@ -173,19 +173,21 @@
       "path": "azure-devops/scripts/Invoke-MaesterAzureDevOpsRun.ps1",
       "sourceRepository": "nathanmcnulty/azd-maester-azuredevops",
       "sourceCommit": "ad904219e256e34fc5a809e6f337923f15670da2",
-      "sha256": "2B6865480F95B4E2BBEE076B527FF19EA1509044560EE936F894F8595CE41F9A",
+      "sha256": "16239380599C0D6E6B8DA2CF94271F6E29CBFBC6AA0F71E859BED23834B62893",
       "sourceSha256": "3F489BFDE6478122F57BE2FF4E45C64C4EED964B8478FA9D95DF1810E9CC5425",
       "sourceMatch": false,
-      "previousMaintainedSha256": "31F88D0EDFC7D07BE77A081A768B3098D8BE6AFD7ACC82C0E29B9F7DBA4EDBEF",
-      "legacyReason": "Rejects Maester errors emitted across the retained invocation boundary before accepting report evidence. Isolates the raw JUnit and report per request before accepting evidence."
+      "previousMaintainedSha256": "2B6865480F95B4E2BBEE076B527FF19EA1509044560EE936F894F8595CE41F9A",
+      "legacyReason": "Rejects Maester errors emitted across the retained invocation boundary before accepting report evidence. Isolates the raw JUnit and report per request before accepting evidence. Rejects the locked MT.1024 emergency-account lookup diagnostic before publication."
     },
     {
       "path": "azure-devops/scripts/Maester.AssessmentEvidence.psm1",
       "sourceRepository": "nathanmcnulty/azd-maester-azuredevops",
       "sourceCommit": "ad904219e256e34fc5a809e6f337923f15670da2",
-      "sha256": "E4396FFB5ABBA5F414D0AD232BFA708C9A6C2C96FBBD8A6BF2EBA97E929ED932",
+      "sha256": "5903F88311DA6EF66121B0CCD29337BDD3DD33DAA55F66272A6B7F392B638AA9",
       "sourceSha256": "E4396FFB5ABBA5F414D0AD232BFA708C9A6C2C96FBBD8A6BF2EBA97E929ED932",
-      "sourceMatch": true
+      "sourceMatch": false,
+      "previousMaintainedSha256": "E4396FFB5ABBA5F414D0AD232BFA708C9A6C2C96FBBD8A6BF2EBA97E929ED932",
+      "legacyReason": "Maintained copy shares the approved assessment evidence gate. Rejects the locked MT.1024 emergency-account lookup diagnostic before publication."
     },
     {
       "path": "azure-devops/scripts/Maester.DriftInputs.psm1",
@@ -199,10 +201,11 @@
       "path": "azure-devops/scripts/Maester.DriftRun.psm1",
       "sourceRepository": "nathanmcnulty/azd-maester-azuredevops",
       "sourceCommit": "ad904219e256e34fc5a809e6f337923f15670da2",
-      "sha256": "BF7439DD1A7FFBDDBE10AFE842E1A847EDE8D9AFC54B5063D84CABF48A3AD104",
+      "sha256": "D8960066E832DB023FF252D483FE76B146C618957676D6C4435DBD8E4305F1EF",
       "sourceSha256": "467B3246B4124CAC3C5D2110B097C53FDCF72DF1C702B62B27301C2ABF946A86",
       "sourceMatch": false,
-      "legacyReason": "Rejects Maester errors emitted across the retained invocation boundary before accepting report evidence."
+      "legacyReason": "Rejects Maester errors emitted across the retained invocation boundary before accepting report evidence. Rejects the locked MT.1024 emergency-account lookup diagnostic before publication.",
+      "previousMaintainedSha256": "BF7439DD1A7FFBDDBE10AFE842E1A847EDE8D9AFC54B5063D84CABF48A3AD104"
     },
     {
       "path": "azure-devops/scripts/Maester-AdoBootstrap.psm1",
