@@ -43,11 +43,11 @@
       "path": "automation-account/scripts/Setup-PostDeploy.ps1",
       "sourceRepository": "nathanmcnulty/azd-maester-azureautomation",
       "sourceCommit": "0385b7973435a75922f9ad93b7ac8e053092d2a2",
-      "sha256": "C2EE141B770F9495048D087ED51D164D765C8BDB61A3BF70588B3E3E17EEED8A",
+      "sha256": "9A05047EEE9F5CB611F245CA724A4F0294760B4DEA565373926AFE545BB4120C",
       "sourceSha256": "7FF0713904C4BFA5108D3314FAA63B289ED000764C5BEF4F5A3109569391B716",
       "sourceMatch": false,
-      "legacyReason": "Retains catalog deployment and owned schedule bindings, verifies selected consent actors, and reviews runbook publication separately against exact bytes and live state.",
-      "previousMaintainedSha256": "266B48FDA32F7A30C148EE01B38C8655C1D3594D94048D589A05AB9CA2113DD3"
+      "legacyReason": "Retains catalog deployment and owned schedule bindings, verifies selected consent actors, and reviews runbook publication separately against exact bytes and live state. Existing association approval binds exact GET properties separately from the List parameter projection.",
+      "previousMaintainedSha256": "C2EE141B770F9495048D087ED51D164D765C8BDB61A3BF70588B3E3E17EEED8A"
     },
     {
       "path": "container-app-job/Dockerfile",
@@ -403,10 +403,11 @@
       "path": "automation-account/scripts/JobScheduleOwnership.ps1",
       "sourceRepository": "nathanmcnulty/azd-maester-azureautomation",
       "sourceCommit": "0385b7973435a75922f9ad93b7ac8e053092d2a2",
-      "sha256": "E38A172AF7C9934B74AB4E546D6C2818FEB94BBA015788554BF2AE469CF2A007",
+      "sha256": "6565736752E82E931B38BF4920A74A82564251EE00DC289526803E24164FAE0C",
       "sourceSha256": "E38A172AF7C9934B74AB4E546D6C2818FEB94BBA015788554BF2AE469CF2A007",
-      "sourceMatch": true,
-      "previousMaintainedSha256": "CA9931F1493152DB7C43D41404DFAB6126BC0B06EBA0C92BC7EA924E2C194709"
+      "sourceMatch": false,
+      "previousMaintainedSha256": "E38A172AF7C9934B74AB4E546D6C2818FEB94BBA015788554BF2AE469CF2A007",
+      "legacyReason": "Maintained copy validates the selected association identity and compares canonical live properties. Existing association approval binds exact GET properties separately from the List parameter projection."
     },
     {
       "path": "function-app/src/Maester.AssessmentEvidence.psm1",

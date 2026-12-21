@@ -5,12 +5,12 @@ Describe 'Retained Automation runbook publication' {
     $wrapper = Join-Path $root 'scripts/Run-AzdPostProvision.ps1'
     $harnessPath = Join-Path $TestDrive 'runbook-publication-harness.ps1'
     @'
-param([string]$LogPath, [string]$Approval, [int]$ScheduleInterval = 1, [switch]$ChangeDraft, [switch]$Existing, [switch]$ChangeRuntime, [switch]$Validate, [string]$RequestedGroup = 'rg-test')
+param([string]$LogPath, [string]$Approval, [int]$ScheduleInterval = 1, [switch]$ChangeDraft, [switch]$Existing, [switch]$ChangeRuntime, [switch]$Validate, [switch]$Parameterized, [switch]$ExposeListParameters, [switch]$ChangeFinalParameters, [switch]$ChangeListedRunOn, [string]$ParameterValue = 'fixture-original', [string]$RequestedGroup = 'rg-test')
 $ErrorActionPreference = 'Stop'
 $global:publicationFixture = @{
   subscription = '11111111-1111-4111-8111-111111111111'; tenant = '22222222-2222-4222-8222-222222222222'
   principal = '33333333-3333-4333-8333-333333333333'; job = '44444444-4444-4444-8444-444444444444'
-  log = $LogPath; interval = $ScheduleInterval; changeDraft = [bool]$ChangeDraft
+  log = $LogPath; detailReads = 0; interval = $ScheduleInterval; changeDraft = [bool]$ChangeDraft
   associated = [bool]$Existing; runtime = 'PowerShell-76-Maester'; changeRuntime = [bool]$ChangeRuntime; content = 'previous published runbook'; draft = ''
 }
 $f = $global:publicationFixture
@@ -78,6 +78,18 @@ function global:Invoke-RestMethod {
   $job = [pscustomobject]@{ id = $f.jobId; name = $f.job; type = 'Microsoft.Automation/automationAccounts/jobSchedules'; properties = @{
     jobScheduleId = $f.job; schedule = @{ name = 'maester-weekly-sunday' }; runbook = @{ name = 'maester-runbook' }
   } }
+  if ($Parameterized) {
+    $job.properties.parameters = $null
+    $job.properties.runOn = if ($ChangeListedRunOn -and $path -ceq "$($f.account)/jobSchedules") { 'foreign-worker' } else { 'fixture-worker' }
+    if ($path -ceq $f.jobId) {
+      $f.detailReads++
+      $value = if ($ChangeFinalParameters -and $f.detailReads -gt 2) { 'fixture-drifted' } else { $ParameterValue }
+      $job.properties.parameters = @{ StorageAccountName = $value; DashboardContainer = 'latest'; ArchiveContainer = 'archive'; MailRecipient = '' }
+    }
+    elseif ($ExposeListParameters) {
+      $job.properties.parameters = @{ StorageAccountName = $ParameterValue; DashboardContainer = 'latest'; ArchiveContainer = 'archive'; MailRecipient = '' }
+    }
+  }
   $schedule = [pscustomobject]@{ id = $f.schedule; name = 'maester-weekly-sunday'; type = 'Microsoft.Automation/automationAccounts/schedules'; properties = @{ interval = $f.interval } }
   $runbook = [pscustomobject]@{ id = $f.runbook; name = 'maester-runbook'; type = 'Microsoft.Automation/automationAccounts/runbooks'; location = 'westus2'; properties = [pscustomobject]@{
     runbookType = 'PowerShell'; state = 'Published'; runtimeEnvironment = $f.runtime
@@ -134,6 +146,41 @@ if ($result) { 'AUTOMATION_TEST_PLAN=' + ($result | ConvertTo-Json -Depth 30 -Co
     @($existingPlan.missing).Count | Should -Be 0
     $output = & pwsh -NoLogo -NoProfile -File $harnessPath -LogPath $log -Existing -Approval $existingPlan.planHash 2>&1
     $LASTEXITCODE | Should -Be 0 -Because ($output -join "`n")
+    Test-Path -LiteralPath $log | Should -BeFalse
+  }
+
+  It 'uses exact saved association parameters when the inventory projects null' {
+    $lines = & pwsh -NoLogo -NoProfile -File $harnessPath -LogPath $log -Existing -Parameterized 2>&1
+    $LASTEXITCODE | Should -Be 0 -Because ($lines -join "`n")
+    $lines -join "`n" | Should -Not -Match 'fixture-original'
+    $receipt = $lines | Where-Object { $_ -like 'AUTOMATION_TEST_PLAN=*' }
+    $existingPlan = $receipt.Substring('AUTOMATION_TEST_PLAN='.Length) | ConvertFrom-Json
+    $existingPlan.details.associationPropertiesSha256 | Should -Match '^[0-9a-f]{64}$'
+    $output = & pwsh -NoLogo -NoProfile -File $harnessPath -LogPath $log -Existing -Parameterized -Approval $existingPlan.planHash 2>&1
+    $LASTEXITCODE | Should -Be 0 -Because ($output -join "`n")
+    $output = & pwsh -NoLogo -NoProfile -File $harnessPath -LogPath $log -Existing -Parameterized -ExposeListParameters -Approval $existingPlan.planHash 2>&1
+    $LASTEXITCODE | Should -Be 0 -Because ($output -join "`n")
+    Test-Path -LiteralPath $log | Should -BeFalse
+  }
+
+  It 'rejects changed exact parameters before approval and at final readback' {
+    $lines = & pwsh -NoLogo -NoProfile -File $harnessPath -LogPath $log -Existing -Parameterized 2>&1
+    $LASTEXITCODE | Should -Be 0 -Because ($lines -join "`n")
+    $receipt = $lines | Where-Object { $_ -like 'AUTOMATION_TEST_PLAN=*' }
+    $approved = ($receipt.Substring('AUTOMATION_TEST_PLAN='.Length) | ConvertFrom-Json).planHash
+    $output = & pwsh -NoLogo -NoProfile -File $harnessPath -LogPath $log -Existing -Parameterized -ParameterValue fixture-changed -Approval $approved 2>&1
+    $LASTEXITCODE | Should -Be 1
+    $output -join "`n" | Should -Match 'approval is missing or stale'
+    $output = & pwsh -NoLogo -NoProfile -File $harnessPath -LogPath $log -Existing -Parameterized -ChangeFinalParameters -Approval $approved 2>&1
+    $LASTEXITCODE | Should -Be 1
+    $output -join "`n" | Should -Match 'association properties changed during'
+    Test-Path -LiteralPath $log | Should -BeFalse
+  }
+
+  It 'rejects a non-parameter difference between inventory and exact association' {
+    $output = & pwsh -NoLogo -NoProfile -File $harnessPath -LogPath $log -Existing -Parameterized -ChangeListedRunOn 2>&1
+    $LASTEXITCODE | Should -Be 1
+    $output -join "`n" | Should -Match 'association properties disagree with'
     Test-Path -LiteralPath $log | Should -BeFalse
   }
 
