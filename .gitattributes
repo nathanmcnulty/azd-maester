@@ -1,4 +1,7 @@
 **/vendor/** text eol=lf
 azd-components.lock.json text eol=lf
+/automation-account/infra/main.bicep text eol=lf
+/container-app-job/infra/main.bicep text eol=lf
+/function-app/infra/main.bicep text eol=lf
 shared/scripts/** text eol=lf
 shared/Azd.GraphAuthentication/** text eol=lf

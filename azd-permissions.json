@@ -1,0 +1,159 @@
+{
+  "schemaVersion": "1.0",
+  "solutionId": "azd-maester",
+  "status": "legacy",
+  "coverage": "partial",
+  "reviewedOn": "2026-12-12",
+  "requirements": [
+    {
+      "resource": "https://management.azure.com",
+      "kind": "azure-rbac",
+      "permission": "Storage Blob Data Contributor",
+      "principal": "automation-managed-identity",
+      "phase": "runtime",
+      "feature": "automation-account",
+      "defaultEnabled": true,
+      "scope": "Report storage account for the selected host",
+      "rationale": "The retained Automation account template grants its managed identity blob access on that template’s report storage account.",
+      "evidenceState": "code",
+      "evidence": [
+        {
+          "path": "automation-account/infra/main.bicep",
+          "sha256": "c3e5fd686b629ca6add1ed5e74a9618542f7639e46672b54c1e6ac88bfcd7cbb",
+          "documentationUrl": "https://learn.microsoft.com/azure/role-based-access-control/built-in-roles/storage"
+        }
+      ]
+    },
+    {
+      "resource": "https://management.azure.com",
+      "kind": "azure-rbac",
+      "permission": "Website Contributor",
+      "principal": "automation-managed-identity",
+      "phase": "runtime",
+      "feature": "automation-account-report-web-app",
+      "defaultEnabled": false,
+      "scope": "Optional report Web App for the selected host",
+      "rationale": "The retained Automation account template supplies its managed identity to the report Web App module when includeWebAppOption is enabled.",
+      "evidenceState": "code",
+      "evidence": [
+        {
+          "path": "automation-account/infra/main.bicep",
+          "sha256": "c3e5fd686b629ca6add1ed5e74a9618542f7639e46672b54c1e6ac88bfcd7cbb"
+        },
+        {
+          "path": "automation-account/infra/vendor/Azd.MaesterReportWebApp/maester-report-webapp.bicep",
+          "sha256": "4b12708c76489f3f20e031fdafc706a3062276ef4a83fda7f5109f4cbd902972",
+          "documentationUrl": "https://learn.microsoft.com/azure/role-based-access-control/built-in-roles/web-and-mobile"
+        }
+      ]
+    },
+    {
+      "resource": "https://management.azure.com",
+      "kind": "azure-rbac",
+      "permission": "Storage Blob Data Contributor",
+      "principal": "container-app-job-managed-identity",
+      "phase": "runtime",
+      "feature": "container-app-job",
+      "defaultEnabled": true,
+      "scope": "Report storage account for the selected host",
+      "rationale": "The retained Container Apps job template grants its managed identity blob access on that template’s report storage account.",
+      "evidenceState": "code",
+      "evidence": [
+        {
+          "path": "container-app-job/infra/main.bicep",
+          "sha256": "cd32158803eac03ea7faefac0afb7f491a006f07831d785d2c77ea98fafb1b4e",
+          "documentationUrl": "https://learn.microsoft.com/azure/role-based-access-control/built-in-roles/storage"
+        }
+      ]
+    },
+    {
+      "resource": "https://management.azure.com",
+      "kind": "azure-rbac",
+      "permission": "Website Contributor",
+      "principal": "container-app-job-managed-identity",
+      "phase": "runtime",
+      "feature": "container-app-job-report-web-app",
+      "defaultEnabled": false,
+      "scope": "Optional report Web App for the selected host",
+      "rationale": "The retained Container Apps job template supplies its managed identity to the report Web App module when includeWebAppOption is enabled.",
+      "evidenceState": "code",
+      "evidence": [
+        {
+          "path": "container-app-job/infra/main.bicep",
+          "sha256": "cd32158803eac03ea7faefac0afb7f491a006f07831d785d2c77ea98fafb1b4e"
+        },
+        {
+          "path": "container-app-job/infra/vendor/Azd.MaesterReportWebApp/maester-report-webapp.bicep",
+          "sha256": "4b12708c76489f3f20e031fdafc706a3062276ef4a83fda7f5109f4cbd902972",
+          "documentationUrl": "https://learn.microsoft.com/azure/role-based-access-control/built-in-roles/web-and-mobile"
+        }
+      ]
+    },
+    {
+      "resource": "https://management.azure.com",
+      "kind": "azure-rbac",
+      "permission": "Storage Blob Data Contributor",
+      "principal": "function-app-managed-identity",
+      "phase": "runtime",
+      "feature": "function-app",
+      "defaultEnabled": true,
+      "scope": "Report storage account for the selected host",
+      "rationale": "The retained Function App template grants its managed identity blob access on that template’s report storage account.",
+      "evidenceState": "code",
+      "evidence": [
+        {
+          "path": "function-app/infra/main.bicep",
+          "sha256": "eee6d12686c2a85141d5b2fc31d629bee8d97b6b94cb2d56f20fa8e0396f71de",
+          "documentationUrl": "https://learn.microsoft.com/azure/role-based-access-control/built-in-roles/storage"
+        }
+      ]
+    },
+    {
+      "resource": "https://management.azure.com",
+      "kind": "azure-rbac",
+      "permission": "Website Contributor",
+      "principal": "function-app-managed-identity",
+      "phase": "runtime",
+      "feature": "function-app-report-web-app",
+      "defaultEnabled": false,
+      "scope": "Optional report Web App for the selected host",
+      "rationale": "The retained Function App template supplies its managed identity to the report Web App module when includeWebAppOption is enabled.",
+      "evidenceState": "code",
+      "evidence": [
+        {
+          "path": "function-app/infra/main.bicep",
+          "sha256": "eee6d12686c2a85141d5b2fc31d629bee8d97b6b94cb2d56f20fa8e0396f71de"
+        },
+        {
+          "path": "function-app/infra/vendor/Azd.MaesterReportWebApp/maester-report-webapp.bicep",
+          "sha256": "4b12708c76489f3f20e031fdafc706a3062276ef4a83fda7f5109f4cbd902972",
+          "documentationUrl": "https://learn.microsoft.com/azure/role-based-access-control/built-in-roles/web-and-mobile"
+        }
+      ]
+    },
+    {
+      "resource": "https://management.azure.com",
+      "kind": "azure-rbac",
+      "permission": "AcrPull",
+      "principal": "container-app-job-managed-identity",
+      "phase": "runtime",
+      "feature": "container-app-job-private-registry",
+      "defaultEnabled": false,
+      "scope": "Optional Azure Container Registry for the Container Apps job",
+      "rationale": "The retained Container Apps job template grants its managed identity image pull access when includeACROption is enabled.",
+      "evidenceState": "code",
+      "evidence": [
+        {
+          "path": "container-app-job/infra/main.bicep",
+          "sha256": "cd32158803eac03ea7faefac0afb7f491a006f07831d785d2c77ea98fafb1b4e",
+          "documentationUrl": "https://learn.microsoft.com/azure/role-based-access-control/built-in-roles/containers"
+        }
+      ]
+    }
+  ],
+  "gaps": [
+    "The catalog root is not deployable. Defaults apply independently within the selected retained host template.",
+    "The retained Azure DevOps template supplies a blank publisher principal to its optional report Web App module and creates no Azure role assignment. External pipeline identity, Graph consent and publication grants require separate review.",
+    "Operator, setup and cleanup permissions, application roles, and effective access in the deployed tenant are outside this inventory. Standalone hosts are tracked in their own manifests."
+  ]
+}

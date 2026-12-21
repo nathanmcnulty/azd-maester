@@ -1,11 +1,10 @@
 # Optional configuration drift analysis
 
-This is the MCAT-006 discovery/design result at catalog revision
-`870cbe89dc00928935e145eb33e9799361221de0`, not an implemented host feature.
-[Issue #2](https://github.com/nathanmcnulty/azd-maester/issues/2) is open and has
-only a title. This design covers explicit JSON configuration baselines. Comparing
-historical Maester pass/fail reports is a separate feature. MCAT-011 retains the
-implementation and qualification work.
+MCAT-006 records the drift design and discovery that started at catalog revision
+`870cbe89dc00928935e145eb33e9799361221de0`. It covers explicit JSON configuration
+baselines. Comparing historical Maester pass/fail reports is a separate feature.
+MCAT-011 coordinates the four standalone hosts. [Issue #2](https://github.com/nathanmcnulty/azd-maester/issues/2)
+remains open for host feature behavior, report access, rollback and cleanup.
 
 ## Existing behavior and compatibility
 
@@ -43,7 +42,7 @@ Important limits:
   do not reliably clear a previous value. Clear it for disabled runs, and set and
   restore it with `try/finally` for enabled runs, including exceptions.
 
-Fresh canonical default-branch runner inspection found no explicit `DriftRoot`
+The October discovery found no explicit `DriftRoot`
 parameter or `MAESTER_FOLDER_DRIFT` handling at these revisions:
 
 | Host | Revision | Integration point |
@@ -53,10 +52,10 @@ parameter or `MAESTER_FOLDER_DRIFT` handling at these revisions:
 | [Function](https://github.com/nathanmcnulty/azd-maester-functionapp/tree/76976139f2026917484a91223ba278e9aa1fc058) | `76976139f2026917484a91223ba278e9aa1fc058` | `src/MaesterTimerTrigger/run.ps1`, line 430 |
 | [Azure DevOps](https://github.com/nathanmcnulty/azd-maester-azuredevops/tree/80dd3bcab64cdbf5adafd7131f5ea47b378065f6) | `80dd3bcab64cdbf5adafd7131f5ea47b378065f6` | `scripts/Invoke-MaesterAzureDevOpsRun.ps1`, line 495 |
 
-Recheck open runtime/authentication/viewer branches before integration. New code
-belongs in canonical hosts; retained catalog folders receive no new feature.
+Standalone repositories own host implementation. Their current source and
+qualification paths are listed below.
 
-### Later suite qualification and default-off isolation
+### October suite qualification and default-off isolation
 
 Actual offline `Invoke-Maester` qualification on PowerShell 7.6.6/Pester 6.2.0
 subsequently executed the locked 2.2.0 drift suite and generated reports. Eleven
@@ -69,18 +68,18 @@ count fields alone cannot establish a healthy run. Synthetic changed values
 appeared in the generated JSON/Markdown details.
 
 [Container Apps Job PR #30](https://github.com/nathanmcnulty/azd-maester-containerappjob/pull/30)
-adds default-off isolation, not approved drift inputs. Its
+described the original default-off isolation. That PR is closed unmerged. Its
 [source-bound qualification](https://github.com/nathanmcnulty/azd-maester-containerappjob/blob/f8510a3d27cdb328999531c7f2d6bc783413a5fa/docs/drift-isolation.md)
 records actual suite hashes, cases and limits. Using that production configuration
 and invocation block with the unchanged upstream suite and an ordinary synthetic
 test ran exactly one ordinary test, excluded drift and restored the inherited
-root. The source fix is separately reviewed and remains a draft; it does not
-prove native job execution or report publication/access. MCAJ-009 records the
-isolation fix; MCAJ-010 retains the approved-input adapter and live gates.
+root. That offline isolation check establishes neither native job execution
+nor report publication or access. MCAJ-009 records the isolation work, and
+MCAJ-010 tracks the approved-input adapter and native qualification.
 
-The same default-off boundary now has independently reviewed source candidates
-in all four canonical hosts. These are local assessment/configuration checks,
-not approved-input adapters or deployed-host qualification:
+The four standalone hosts also had independently reviewed isolation candidates
+during that October work. This table attributes those historical checks to the
+exact source that ran.
 
 | Host | Candidate PR | Immutable source | Isolation / future adapter |
 | --- | --- | --- | --- |
@@ -96,6 +95,24 @@ HTTP/authentication tripwires recorded no attempts; offline connection flags and
 local report outputs bounded the checks. Native runtime, workload identity,
 publisher/access and rollback/cleanup evidence stay host-owned. Qualifying this
 disabled boundary does not qualify an enabled drift adapter or justify extraction.
+
+## Standalone host acceptance
+
+Source refs and issue states were checked on 2026-12-21. Nathan McNulty owns
+repository and catalog coordination for these four host streams. Each native
+issue still needs its designated operator and an approved target and data packet.
+
+| Host | Current implementation source | Remaining acceptance |
+| --- | --- | --- |
+| Container Apps Job | [Main at `9e8dbeb7`](https://github.com/nathanmcnulty/azd-maester-containerappjob/tree/9e8dbeb7ddc2910d6995f393a5ccee7d4a0b21e6) carries the default-off data-only adapter. | [Container #44](https://github.com/nathanmcnulty/azd-maester-containerappjob/issues/44) tracks the approved synthetic packet, exact job, locked suite execution, report privacy and audience, rollback and owned cleanup. |
+| Azure Automation | [Main at `677a6672`](https://github.com/nathanmcnulty/azd-maester-azureautomation/tree/677a66725ca762cd75a6a8b07cb171bf5da516ba) has no drift runner integration. The adapter is in [draft #61](https://github.com/nathanmcnulty/azd-maester-azureautomation/pull/61) at [`c21555ce`](https://github.com/nathanmcnulty/azd-maester-azureautomation/tree/c21555ce1b8c75afc805eb3ac9004fc03ec1e836). [Source issue #38](https://github.com/nathanmcnulty/azd-maester-azureautomation/issues/38) is closed. | [Automation #42](https://github.com/nathanmcnulty/azd-maester-azureautomation/issues/42) tracks the integrated worker, managed identity, private inputs and reports, retention, rollback and cleanup. [Host stack #33](https://github.com/nathanmcnulty/azd-maester-azureautomation/issues/33) is closed. |
+| Function App | [Main at `b5fe4b45`](https://github.com/nathanmcnulty/azd-maester-functionapp/tree/b5fe4b452a7d878875258a826d52faae094f641f) still configures PowerShell 7.4 and has no drift runner integration. The adapter is in [draft #56](https://github.com/nathanmcnulty/azd-maester-functionapp/pull/56) at [`94de2234`](https://github.com/nathanmcnulty/azd-maester-functionapp/tree/94de223463730595f927195a61128cc8db935da9). [Source issue #38](https://github.com/nathanmcnulty/azd-maester-functionapp/issues/38) is closed. | [Function #42](https://github.com/nathanmcnulty/azd-maester-functionapp/issues/42) tracks an approved Linux worker on PowerShell 7.6 or later, exact package, locked suite, private report access and retention, rollback and cleanup. |
+| Azure DevOps | [Main at `ab6229c0`](https://github.com/nathanmcnulty/azd-maester-azuredevops/tree/ab6229c0b157d63bc54f6fab581f093544cc3689) has no drift runner integration. The manual adapter is in [draft #26](https://github.com/nathanmcnulty/azd-maester-azuredevops/pull/26) at [`4ea91e97`](https://github.com/nathanmcnulty/azd-maester-azuredevops/tree/4ea91e976742f178b74a6eccb54b81d428b56151). | [Azure DevOps #32](https://github.com/nathanmcnulty/azd-maester-azuredevops/issues/32) tracks a selected authorized organization member and pipeline, exact data-only artifacts, locked suite outcomes, report access, rollback and cleanup. |
+
+A closed source issue records source disposition. The four native issues remain
+open. Their acceptance requires the actual approved workload and report, access,
+rollback and cleanup evidence. Neither this catalog draft nor the host matrix
+authorizes a tenant operation.
 
 ## First implementation contract
 
@@ -147,8 +164,8 @@ Release through the reference workflow, vendor reviewed immutable revisions and
 hashes, and keep each host self-contained. This design adds no runtime fetch or
 unused component lock.
 
-MCAT-011 tracks implementation and must create canonical host tasks before their
-runners change:
+MCAT-011 coordinates the canonical host tasks above. Apply this acceptance
+contract to each selected host:
 
 1. On PowerShell 7.6+/Pester 6.2, prove disabled behavior and actual locked suite
    discovery with equal, changed, missing and malformed inputs. An absent suite,
