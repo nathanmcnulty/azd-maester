@@ -1,9 +1,4 @@
 [CmdletBinding()]
 param()
 
-Set-StrictMode -Version Latest
-$ErrorActionPreference = 'Stop'
-
-Import-Module (Join-Path $PSScriptRoot 'vendor\Azd.MaesterHooks\Maester-PreUp.psm1') -Force
-
-Invoke-MaesterPreUp
+throw 'Retained Container deployment on hold pending PowerShell 7.6 image, bootstrap, and delivery qualification.'

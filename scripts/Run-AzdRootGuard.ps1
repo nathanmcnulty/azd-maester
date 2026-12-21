@@ -6,7 +6,6 @@ $ErrorActionPreference = 'Stop'
 
 $solutions = @(
   'automation-account'
-  'container-app-job'
   'function-app'
   'azure-devops'
 )
@@ -21,5 +20,8 @@ foreach ($solution in $solutions) {
   Write-Host '  azd up' -ForegroundColor Cyan
   Write-Host ''
 }
+
+Write-Host '  container-app-job: Deployment on hold pending PowerShell 7.6 image, bootstrap, and delivery qualification.' -ForegroundColor Yellow
+Write-Host ''
 
 throw "No deployable infra is defined at the repository root. Choose a solution folder and rerun 'azd up'."

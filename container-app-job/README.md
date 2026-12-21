@@ -1,6 +1,17 @@
 # Container App Job azd solution
 
-Deploys a production-style Maester automation solution on Azure with:
+> [!IMPORTANT]
+> **Retained deployment on hold.** Do not use this folder for new deployments
+> or existing environment upgrades. The Maester 2.3.0 runner requires PowerShell 7.6.
+> The ACR recipe stages PowerShell 7.6.6. The default Mariner image and
+> the retained bootstrap and Azure Files delivery still need qualification. See the [migration record](../docs/retained-maester-230-migration.md#container-assessment-follow-through).
+
+For a new deployment, initialize the standalone template with
+`azd init -t nathanmcnulty/azd-maester-containerappjob`, then follow the
+[standalone deployment guide](https://github.com/nathanmcnulty/azd-maester-containerappjob)
+from the initialized template root.
+
+The retained catalog design includes:
 
 - Azure Container App Job (PowerShell 7.4 Mariner container)
 - Managed identity + Graph permissions
@@ -9,24 +20,20 @@ Deploys a production-style Maester automation solution on Azure with:
 - Optional Azure Container Registry with pre-built image for faster startup
 - Optional App Service + Easy Auth portal in WebApp mode
 
-## Quickstart (recommended)
+## Retained provisioning behavior
 
-After `azd init -t <your-template-id>` and `cd container-app-job`, run one command:
-
-`azd up`
-
-During interactive `azd up`, the preprovision wizard prompts for:
+The retained interactive preprovision wizard prompts for:
 
 - Include Web App / Exchange / Teams / Azure / ACR
 - Security group object ID (required when Web App is enabled)
 - Azure RBAC scopes (when Azure is enabled)
 - Optional mail recipient
 
-For non-interactive runs (`azd up --no-prompt`), if `AZURE_RESOURCE_GROUP` is set, `preup` creates it automatically when missing.
+In non-interactive mode, the retained `preup` hook creates the resource group if `AZURE_RESOURCE_GROUP` is set and the group is missing.
 
 ## Advanced options (optional)
 
-You can optionally enable additional data collection/connectivity for Maester by enabling one or more include options in the `azd up` wizard.
+The retained wizard uses the following include options for additional data collection and connectivity.
 
 - `IncludeACR`
   - Deploys an Azure Container Registry (Basic SKU).
@@ -120,13 +127,14 @@ The generated setup summary in `outputs/<env>-setup-summary.md` includes tracked
 - Direct preprovision, setup, and postprovision runs require selecting the target with `azd env select <env>` and passing `-EnvironmentName <env>`; the hook verifies that selection and its Azure scope before changes.
 - Internal setup/validation: `scripts/Setup-PostDeploy.ps1`, `scripts/Invoke-JobValidation.ps1`
 - Container runner script (uploaded to Azure Files): `scripts/Invoke-MaesterContainerJob.ps1`
-- ACR image build: `scripts/Build-MaesterImage.ps1`, `Dockerfile`
+- For an existing, separately selected host, use `scripts/Setup-PostDeploy.ps1` to review an access plan and apply it only with `-Apply -ApprovedPlanHash`. Access setup leaves the image, runner files, and job execution untouched.
+- Root and nested azd provisioning honor the hold. The retained ACR build script requires an explicit subscription and tenant, and its job update is reserved for a separately approved qualification.
 
 ## Runtime behavior
 
 - Weekly schedule (Sunday midnight UTC). To run at a different time or frequency, edit the `cronExpression` in `infra/main.bicep` (e.g. `'30 6 * * 1'` for Monday 6:30 UTC), then re-run `azd provision`.
-- Default image: an immutable `mcr.microsoft.com/powershell:lts-mariner-2.0` digest with exact SHA-256 verified modules from `runtime-packages.lock.json`. Optional ACR builds resolve a new immutable image digest before updating the job.
-- With `-IncludeACR`: custom image with modules pre-installed (faster startup)
+- The held default path still selects the Mariner digest in `infra/main.bicep`.
+- The optional ACR recipe pins a .NET 10 base, verifies the PowerShell 7.6.6 archive and installs the SHA-256-locked modules. ACR image updates require an immutable image digest.
 - Runner script is always mounted from Azure Files (never baked into image) for easy updates
 - Outputs:
   - `archive/maester-report-<timestamp>.html.gz`

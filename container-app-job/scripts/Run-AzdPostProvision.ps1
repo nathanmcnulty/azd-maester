@@ -19,8 +19,15 @@ param(
   [string]$SecurityGroupDisplayName,
 
   [Parameter(Mandatory = $false)]
-  [ValidateSet('Minimal', 'Extended')]
-  [string]$PermissionProfile = 'Extended'
+  [ValidateSet('Minimal', 'Full', 'Extended')]
+  [string]$PermissionProfile = 'Full',
+  [switch]$Apply,
+  [string]$ApprovedPlanHash,
+  [switch]$InteractiveConsent,
+  [switch]$AllowInteractiveGraphLogin,
+  [switch]$AllowGraphContextReplacement,
+  [switch]$IncludeMailSend,
+  [switch]$IncludeReportSettingsWrite
 )
 
 Set-StrictMode -Version Latest
@@ -98,7 +105,13 @@ if ($SecurityGroupDisplayName) {
   $setupParams['SecurityGroupDisplayName'] = $SecurityGroupDisplayName
 }
 
-& "$PSScriptRoot\Setup-PostDeploy.ps1" @setupParams
+foreach ($name in @('Apply', 'ApprovedPlanHash', 'InteractiveConsent', 'AllowInteractiveGraphLogin', 'AllowGraphContextReplacement', 'IncludeMailSend', 'IncludeReportSettingsWrite')) {
+  if ($PSBoundParameters.ContainsKey($name)) { $setupParams[$name] = $PSBoundParameters[$name] }
+}
+$setupResult = & "$PSScriptRoot\Setup-PostDeploy.ps1" @setupParams
+if ($setupResult -and $setupResult.PSObject.Properties['capability'] -and $setupResult.capability -eq 'DeploymentSetupAccess') {
+  return $setupResult
+}
 
 $easyAuthAppObjectId = 'n/a'
 $easyAuthAppClientIdFromEnv = 'n/a'
@@ -165,68 +178,16 @@ if ($envValues.Count -gt 0) {
   if (-not [string]::IsNullOrWhiteSpace($exoSpDisplayNameValue)) { $exoServicePrincipalDisplayNameFromEnv = $exoSpDisplayNameValue }
 }
 
-Write-Host 'Running postprovision job validation...'
-
-# When Exchange or Teams permissions were just provisioned, poll Graph API
-# to verify the app role assignments are visible before triggering validation.
-# This replaces a static 120-second delay with active polling that proceeds
-# as soon as the permissions are verified.
-$needsReplicationWait = $false
-if ($exchangeSetupStatusFromEnv -eq 'configured' -or $teamsSetupStatusFromEnv -eq 'configured') {
-  $needsReplicationWait = $true
-}
-if ($needsReplicationWait) {
-  # Retrieve the managed identity principal ID from azd env
-  $miPrincipalId = Get-EnvValue -Lines $envValues -Name 'CONTAINER_JOB_MI_PRINCIPAL_ID'
-  if ($miPrincipalId) {
-    $pollInterval = 15
-    $maxWaitSeconds = 180
-    $elapsed = 0
-    $confirmed = $false
-    Write-Host "Polling Graph API to verify Exchange/Teams permission assignments (up to ${maxWaitSeconds}s)..."
-    while ($elapsed -lt $maxWaitSeconds) {
-      try {
-        $assignments = Invoke-GraphRestRequest -Method GET -Uri "https://graph.microsoft.com/v1.0/servicePrincipals/$miPrincipalId/appRoleAssignments" -TenantId $TenantId
-        $assignedRoles = @($assignments.value | ForEach-Object { $_.appRoleId })
-        # Exchange.ManageAsApp role ID: dc50a0fb-09a3-484d-be87-e023b12c6440
-        $exoReady = ($exchangeSetupStatusFromEnv -ne 'configured') -or ($assignedRoles -contains 'dc50a0fb-09a3-484d-be87-e023b12c6440')
-        # Check for any Teams-related app role assignment
-        $teamsReady = ($teamsSetupStatusFromEnv -ne 'configured') -or ($assignedRoles.Count -gt 0)
-        if ($exoReady -and $teamsReady) {
-          Write-Host "  Permission assignments confirmed in Graph after ${elapsed}s."
-          $confirmed = $true
-          break
-        }
-      } catch {
-        Write-Verbose "  Graph poll attempt failed: $($_.Exception.Message)"
-      }
-      Start-Sleep -Seconds $pollInterval
-      $elapsed += $pollInterval
-      Write-Host "  Waiting for permission replication... (${elapsed}s elapsed)"
-    }
-    if (-not $confirmed) {
-      Write-Warning "Permission verification timed out after ${maxWaitSeconds}s. Proceeding to validation (retry logic in container job will handle any remaining delay)."
-    }
-  } else {
-    Write-Warning 'Managed identity principal ID not found in environment. Skipping permission verification polling.'
-  }
-}
+Write-Host 'Container workload validation is pending host qualification.'
 
 $containerAppJobName = [string]$envValues['containerAppJobName']
 if ([string]::IsNullOrWhiteSpace($containerAppJobName)) { throw 'Container App Job output is missing from the selected azd environment.' }
-$testParams = @{
-  SubscriptionId      = $SubscriptionId
-  ResourceGroupName   = $ResourceGroupName
-  ContainerAppJobName = $containerAppJobName
+$validationResult = [pscustomobject]@{
+  ValidationPassed = $false
+  ExecutionName = 'n/a'
+  FinalStatus = 'pending host qualification and separately authorized workload validation'
+  CompletedAt = 'n/a'
 }
-if ($TenantId) {
-  $testParams['TenantId'] = $TenantId
-}
-
-$testParams['PassThru'] = $true
-
-$validationResult = & "$PSScriptRoot\Invoke-JobValidation.ps1" @testParams
-
 $armToken = az account get-access-token --subscription $SubscriptionId --resource https://management.azure.com/ --query accessToken -o tsv
 $armHeaders = @{ Authorization = "Bearer $armToken" }
 $resourcesPath = "/subscriptions/$SubscriptionId/resourceGroups/$ResourceGroupName/resources?api-version=2021-04-01"
@@ -342,7 +303,7 @@ else {
 }
 $summaryLines += ""
 $summaryLines += '## Validation Results'
-$summaryLines += "- Job validation status: $(if ($validationResult.ValidationPassed) { 'Passed' } else { 'Failed' })"
+$summaryLines += '- Job validation status: Pending'
 $summaryLines += "- Job execution name: $($validationResult.ExecutionName)"
 $summaryLines += "- Job final status: $($validationResult.FinalStatus)"
 $summaryLines += "- Validation completed at: $($validationResult.CompletedAt)"

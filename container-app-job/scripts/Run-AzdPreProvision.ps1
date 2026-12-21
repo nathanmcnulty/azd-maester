@@ -25,10 +25,4 @@ $expectedTenantId = if ($TenantId) { $TenantId } else { $env:AZURE_TENANT_ID }
 $null = Assert-MaesterAzdSelectedEnvironment -EnvironmentName $EnvironmentName -ProjectRoot $projectRoot `
   -SubscriptionId $expectedSubscriptionId -TenantId $expectedTenantId
 
-Import-Module (Join-Path $PSScriptRoot 'vendor\Azd.MaesterHooks\Maester-PreProvision.psm1') -Force
-
-Invoke-MaesterPreProvision `
-  -SolutionName 'container-app-job' `
-  -SubscriptionId $SubscriptionId `
-  -TenantId $TenantId `
-  -Location $env:AZURE_LOCATION
+throw 'Retained Container deployment on hold pending PowerShell 7.6 image, bootstrap, and delivery qualification.'

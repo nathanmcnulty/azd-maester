@@ -28,6 +28,12 @@
     },
     "jobScheduleId": {
       "value": "${AUTOMATION_JOB_SCHEDULE_ID}"
+    },
+    "preserveRunbookOption": {
+      "value": "${AUTOMATION_PRESERVE_RUNBOOK}"
+    },
+    "preserveScheduleOption": {
+      "value": "${AUTOMATION_PRESERVE_SCHEDULE}"
     }
   }
 }

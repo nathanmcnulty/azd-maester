@@ -613,3 +613,69 @@ The standalone hosts have a shipped source adapter or a draft source candidate. 
 **Review and authorization note:**
 
 Review MCAT-011 against the current repository state. Its status or authorization class is not eligible for an actionable generated handoff. Do not claim or execute it without explicit selection, satisfied dependencies, and every required authorization. Never interpret this generated view as approval.
+
+## MCAT-012: Adopt Maester 2.3 and reviewed consent in retained migration copies
+
+- **Kind:** maintenance
+- **Priority:** P1
+- **Status:** in-progress
+- **Wave:** 4
+- **Authorization:** local-only
+- **Blocker:** _none_
+- **Claim owner:** codex-retained-function-runtime
+- **Claim worktree:** maester-catalog-41
+- **Claim base revision:** `90022774c64a2bd015ba271bd4976dd89aa3c805`
+- **Claim started:** 10/21/2026 05&colon;04&colon;01
+
+**Problem:**
+
+Standalone reviewed drafts do not update the four retained host copies or shared hook copy. Existing catalog runtime and drift drafts must be preserved.
+
+**Scope:**
+
+- automation-account
+- container-app-job
+- function-app
+- azure-devops
+- shared/scripts
+- runtime-contracts.lock.json
+- docs/retained-maester-230-migration.md
+
+**Acceptance:**
+
+- Reconcile catalog drafts &num;39 and &num;40 without discarding runtime, drift or provenance evidence.
+- Adopt reviewed Maester 2.3 package hashes and strict assessment/report evidence in each retained runner without copying unrelated standalone infrastructure or enabled features.
+- Synchronize reviewed hooks/coordinator and shared/scripts; adopt Full/Minimal and separate default-off mail/privacy capabilities with exact Process-scoped reviewed setup consent.
+- Preserve target, schedule, receipt, managed identity and federated-runtime boundaries; complete independent exact-tree and registered offline checks.
+- Keep native deployment, authentication, effective-access, report access, rollback and cleanup acceptance separate; do not close issue &num;41 for this Function-only slice.
+
+**Validation:**
+
+- Registered root and all-host Pester 6.2.0 suites on PowerShell 7.6; pinned Bicep 0.46.1 compilation and parser checks.
+- Real locked Maester 2.3 compatibility harness per changed runner with synthetic inputs and network tripwires.
+- Current runtime-contract hash checks and explicit historical source preservation.
+
+**Dependencies:**
+
+- _none_
+
+**Components:**
+
+- _none_
+
+**Sources:**
+
+- https&colon;//github.com/nathanmcnulty/azd-maester/issues/41
+- https&colon;//github.com/nathanmcnulty/azd-maester/pull/39
+- https&colon;//github.com/nathanmcnulty/azd-maester/pull/40
+- https&colon;//github.com/nathanmcnulty/azd-maester-functionapp/pull/44
+- docs/retained-maester-230-migration.md
+
+**Evidence:**
+
+- 2026-10-21 source slice reconciles &num;39 ac43ace6c30f7a77d0a02bd7b1e207564eee3054 and &num;40 a5003aecf892186efcb47cd7489495b2d0783fc0. Function runtime, package lock and assessment gate reuse exact &num;44 a3f9bc84c9b7551d34734d2a632aa5ea14d19fe2 bytes; other host runtimes, setup-consent hooks and shared/scripts remain unchanged. This is not native readiness or complete issue acceptance.
+- 2026-10-21 second source slice adopts reviewed Automation 2.3 package/seed pins and embedded strict assessment/invocation gate while preserving catalog topology, schedule ownership and validation interface. Real-package qualification retains six synthetic modes and zero-transport tripwires. Container Job, Azure DevOps and all setup-consent migration remain open; the existing Automation validator is status/stream-based, not job-content-bound assessment proof.
+
+**Review and authorization note:**
+
+Review MCAT-012 against the current repository state. Its status or authorization class is not eligible for an actionable generated handoff. Do not claim or execute it without explicit selection, satisfied dependencies, and every required authorization. Never interpret this generated view as approval.

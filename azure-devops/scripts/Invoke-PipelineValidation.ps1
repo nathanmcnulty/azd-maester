@@ -1,3 +1,4 @@
+#Requires -Version 7.6
 [CmdletBinding()]
 param(
   [Parameter(Mandatory = $true)]
@@ -21,35 +22,30 @@ param(
   [Parameter(Mandatory = $false)]
   [string]$TenantId,
 
+  [Parameter(Mandatory)]$ExecutionPlan,
+
+  [Parameter(Mandatory)][string]$ApprovedPlanHash,
+
   [switch]$PassThru
 )
 
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 Import-Module (Join-Path $PSScriptRoot 'PipelineValidation.Core.psm1') -Force
-
-function ConvertTo-PlainTextToken {
-  param(
-    [Parameter(Mandatory = $true)]
-    $TokenValue
-  )
-
-  if ($TokenValue -is [string]) {
-    return $TokenValue
-  }
-
-  if ($TokenValue -is [System.Security.SecureString]) {
-    $ptr = [System.Runtime.InteropServices.Marshal]::SecureStringToBSTR($TokenValue)
-    try {
-      return [System.Runtime.InteropServices.Marshal]::PtrToStringBSTR($ptr)
-    }
-    finally {
-      [System.Runtime.InteropServices.Marshal]::ZeroFreeBSTR($ptr)
-    }
-  }
-
-  return [string]$TokenValue
+Import-Module (Join-Path $PSScriptRoot 'vendor/Azd.MaesterHooks/Maester-ConsentPlan.psm1') -Force
+if ($ExecutionPlan.capability -cne 'AzureDevOpsPipelineExecution' -or $ExecutionPlan.tenantId -ine $TenantId -or
+    $ExecutionPlan.details.subscriptionId -ine $SubscriptionId -or
+    $ExecutionPlan.details.organization -cne $AdoOrganization -or $ExecutionPlan.details.project -cne $AdoProject -or
+    $ExecutionPlan.planHash -cne $ApprovedPlanHash -or @($ExecutionPlan.missing).Count -ne 1) {
+  throw 'Execution plan does not match the requested Azure DevOps target.'
 }
+Assert-MaesterConsentPlanApproval -Plan $ExecutionPlan -ApprovedPlanHash $ApprovedPlanHash
+$ExpectedPipelineBinding = $ExecutionPlan.details.inventory.pipeline
+$ExpectedSourceVersion = $ExecutionPlan.details.inventory.branchObjectId
+if (-not $ExpectedPipelineBinding -or $ExpectedSourceVersion -cnotmatch '^[0-9a-f]{40}$') {
+  throw 'An exact approved pipeline binding and source version are required.'
+}
+
 
 function Get-OptionalPropertyValue {
   param(
@@ -72,8 +68,17 @@ function Get-OptionalPropertyValue {
   return $null
 }
 
-Import-Module Az.Accounts -Force
-Import-Module ADOPS -Force
+Import-Module (Join-Path $PSScriptRoot 'vendor/Azd.MaesterHooks/Maester-SetupHelpers.psm1')
+$setupIdentity = @{
+  TenantId = $TenantId; ClientId = $ExecutionPlan.details.setupClientId
+  ExpectedAccount = $ExecutionPlan.details.setupAccount; Scopes = @($ExecutionPlan.details.setupScopes)
+}
+Assert-GraphAccess @setupIdentity
+$operator = Invoke-GraphRestRequest -Method GET -Uri 'https://graph.microsoft.com/v1.0/me?$select=id,userPrincipalName'
+if ($operator.id -ine $ExecutionPlan.principalObjectId -or $operator.userPrincipalName -ine $ExecutionPlan.details.setupAccount) {
+  throw 'The active setup operator differs from the approved execution operator.'
+}
+Import-Module (Join-Path $PSScriptRoot 'Maester-AdoBootstrap.psm1')
 
 if (-not $SubscriptionId) {
   $SubscriptionId = $env:AZURE_SUBSCRIPTION_ID
@@ -82,35 +87,57 @@ if (-not $TenantId -and $env:AZURE_TENANT_ID) {
   $TenantId = $env:AZURE_TENANT_ID
 }
 
-if ($SubscriptionId) {
-  $existingContext = Get-AzContext -ErrorAction SilentlyContinue
-  $requiresLogin = $true
-  if ($existingContext -and $existingContext.Subscription -and $existingContext.Subscription.Id -eq $SubscriptionId) {
-    if (-not $TenantId -or ($existingContext.Tenant -and $existingContext.Tenant.Id -eq $TenantId)) {
-      $requiresLogin = $false
-    }
-  }
-
-  if ($requiresLogin) {
-    $connectParameters = @{ Subscription = $SubscriptionId }
-    if ($TenantId) {
-      $connectParameters['Tenant'] = $TenantId
-    }
-    Connect-AzAccount @connectParameters | Out-Null
-  }
+if ([string]::IsNullOrWhiteSpace($SubscriptionId) -or [string]::IsNullOrWhiteSpace($TenantId)) {
+  throw 'SubscriptionId and TenantId are required to validate the intended pipeline target.'
 }
+$selectedSubscription = Get-AzCliSubscriptionContext -SubscriptionId $SubscriptionId -TenantId $TenantId
+$SubscriptionId = $selectedSubscription.id
+$TenantId = $selectedSubscription.tenantId
 
-$tokenResponse = Get-AzAccessToken -ResourceUrl '499b84ac-1321-427f-aa17-267ca6975798'
-$devOpsToken = ConvertTo-PlainTextToken -TokenValue $tokenResponse.Token
+$devOpsToken = Get-AzCliAccessToken -Resource '499b84ac-1321-427f-aa17-267ca6975798' -SubscriptionId $SubscriptionId -TenantId $TenantId
+if (-not $devOpsToken) { throw 'An existing Azure CLI session for the selected Azure DevOps tenant is required.' }
+$tokenIdentity = @{
+  Organization = $AdoOrganization; OrganizationId = $ExecutionPlan.details.organizationId
+  TenantId = $TenantId; OperatorId = $ExecutionPlan.principalObjectId; AccessToken = $devOpsToken
+}
+Assert-MaesterAdoTokenOperator @tokenIdentity
+Import-Module ADOPS -Force
 Connect-ADOPS -Organization $AdoOrganization -OAuthToken $devOpsToken -SkipVerification | Out-Null
 
-$pipeline = Get-ADOPSPipeline -Project $AdoProject -Name $PipelineName -Organization $AdoOrganization
-if (-not $pipeline) {
-  throw "Pipeline '$PipelineName' was not found in project '$AdoProject'."
+if ($ExpectedPipelineBinding) {
+  $binding = $ExpectedPipelineBinding
+  if ([string]$binding.id -cnotmatch '^[1-9][0-9]*$' -or [string]$binding.revision -cnotmatch '^[1-9][0-9]*$' -or
+      $binding.name -cne $PipelineName -or $binding.branch -cne "refs/heads/$Branch" -or
+      $ExpectedSourceVersion -cnotmatch '^[a-f0-9]{40}$') { throw 'Invalid approved pipeline validation binding.' }
+  $root = "https://dev.azure.com/$([uri]::EscapeDataString($AdoOrganization))/$( [guid]$ExecutionPlan.details.projectId )/_apis"
+  $definition = Invoke-ADOPSRestMethod -Method GET -Uri "$root/build/definitions/$($binding.id)?api-version=7.1"
+  if ([string]$definition.id -cne [string]$binding.id -or [string]$definition.revision -cne [string]$binding.revision -or
+      $definition.name -cne $PipelineName -or $definition.project.id -ine $binding.projectId -or
+      $definition.repository.id -ine $binding.repositoryId -or $definition.repository.defaultBranch -cne $binding.branch -or
+      $definition.process.yamlFilename.TrimStart('/') -cne $binding.yamlPath.TrimStart('/')) {
+    throw 'Pipeline definition changed after setup approval; validation was not queued.'
+  }
+  $filter = [uri]::EscapeDataString("heads/$Branch")
+  $refs = Invoke-ADOPSRestMethod -Method GET -Uri "$root/git/repositories/$($binding.repositoryId)/refs?filter=$filter&api-version=7.1"
+  $currentRef = @($refs.value | Where-Object name -CEQ $binding.branch)
+  if ($currentRef.Count -ne 1 -or $currentRef[0].objectId -cne $ExpectedSourceVersion) {
+    throw 'Pipeline branch changed after execution approval. Review a fresh plan.'
+  }
+  # ADOPS Start-ADOPSPipeline resolves by name internally. Queue directly by the
+  # verified ID and revision, pinning the repository commit as well as its ref.
+  $body = @{ resources = @{ repositories = @{ self = @{ refName = $binding.branch; version = $ExpectedSourceVersion } } } } | ConvertTo-Json -Depth 10 -Compress
+  $run = Invoke-ADOPSRestMethod -Method POST -Uri "$root/pipelines/$($binding.id)/runs?pipelineVersion=$($binding.revision)&api-version=7.1" -Body $body
+  $pipelineId = [string]$binding.id
+  if (-not $run.pipeline -or [string]$run.pipeline.id -cne $pipelineId -or [string]$run.pipeline.revision -cne [string]$binding.revision) {
+    throw 'Pipeline was queued but its response did not match the exact approved definition.'
+  }
+  $runRepositories = Get-OptionalPropertyValue -InputObject (Get-OptionalPropertyValue -InputObject $run -PropertyName 'resources') -PropertyName 'repositories'
+  $runSource = Get-OptionalPropertyValue -InputObject $runRepositories -PropertyName 'self'
+  if ([string](Get-OptionalPropertyValue -InputObject $runSource -PropertyName 'refName') -cne $binding.branch -or
+      [string](Get-OptionalPropertyValue -InputObject $runSource -PropertyName 'version') -cne $ExpectedSourceVersion) {
+    throw 'Pipeline was queued but its response did not verify the exact requested repository ref and source commit.'
+  }
 }
-
-$run = Start-ADOPSPipeline -Project $AdoProject -Name $PipelineName -Branch $Branch -Organization $AdoOrganization
-$pipelineId = [string](Get-OptionalPropertyValue -InputObject $pipeline -PropertyName 'id')
 $runId = [string](Get-OptionalPropertyValue -InputObject $run -PropertyName 'id')
 if (-not $runId) {
   throw "Pipeline '$PipelineName' was started but run id could not be determined."
@@ -128,7 +155,7 @@ $runUrl = $null
 $lastStatusMessage = $null
 $notStartedSince = $null
 
-$runDetailsUri = "https://dev.azure.com/$AdoOrganization/$AdoProject/_apis/pipelines/$pipelineId/runs/$($runId)?api-version=7.1-preview.1"
+$runDetailsUri = "https://dev.azure.com/$AdoOrganization/$($ExecutionPlan.details.projectId)/_apis/pipelines/$pipelineId/runs/$($runId)?api-version=7.1-preview.1"
 while ((Get-Date) -lt $deadline) {
   $runDetails = Invoke-ADOPSRestMethod -Method GET -Uri $runDetailsUri
   $detailsState = [string](Get-OptionalPropertyValue -InputObject $runDetails -PropertyName 'state')

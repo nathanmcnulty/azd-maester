@@ -1,5 +1,26 @@
 # Tenant-bound Graph grant hook upgrade
 
+## Retained shared scripts
+
+The four nested hosts and the separate `shared/scripts` copy use
+`maester-azd-hooks` 2.2.0 and `graph-delegated-authentication` 1.1.0.
+The [shared lock](../shared/azd-components.lock.json) records each source
+revision, local path and content hash. Regenerate this copy by running the
+Reference sync tool at the recorded pins in a staging directory. Map
+`scripts/vendor/Azd.MaesterHooks/` to `shared/scripts/` and
+`scripts/vendor/Azd.GraphAuthentication/` to `shared/Azd.GraphAuthentication/`.
+Keep the staged source revision and hashes in the shared lock. The retained
+scripts load those local bytes and require no runtime fetch from Reference.
+
+The grant command uses the exact bound Process-scoped delegated setup session.
+Its default invocation returns a plan. Applying changes requires `-Apply`
+and the hash of the current reviewed plan. Full is the default, Minimal is
+available, and legacy Extended remains accepted. Mail and report-settings
+write access each require their own capability selection. The same offline
+grant fixture now exercises all five copies.
+
+## Historical 0.1.7 upgrade
+
 The four retained host layouts now consume `maester-azd-hooks` 0.1.7 from
 [`azd-reference@8e1f48cd623405caff2975948f1d28f3ec8104f7`](https://github.com/nathanmcnulty/azd-reference/commit/8e1f48cd623405caff2975948f1d28f3ec8104f7).
 Each nested component lock records that immutable source revision and every

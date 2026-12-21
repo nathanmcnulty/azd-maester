@@ -3,7 +3,7 @@
 Production-style `azd` templates for running Maester on Azure with Managed Identities and minimal operator steps.
 
 > [!IMPORTANT]
-> This repository contains multiple deployable solutions. The repository root is an intentional catalog and guard entry point, not a deployable Maester environment: choose one solution subfolder before running `azd up`. A root-level `azd up` exits before provisioning and prints the correct folder-specific command.
+> This repository root is a catalog and guard entry point. A root-level `azd up` exits before provisioning. Use the standalone templates for new deployments and follow the retained checkout guidance below for existing environments.
 
 ## Migration status
 
@@ -12,19 +12,27 @@ standalone template name shown below for a new deployment. The folders in this
 repository remain available only for existing catalog checkouts during the
 migration.
 
-| Legacy folder in this repository | Canonical standalone host | Host backlog | New deployment source | Existing catalog checkout command |
+| Legacy folder in this repository | Canonical standalone host | Host backlog | New deployment source | Existing catalog checkout guidance |
 | --- | --- | --- | --- | --- |
 | `automation-account` | [`nathanmcnulty/azd-maester-azureautomation`](https://github.com/nathanmcnulty/azd-maester-azureautomation) | [`docs/backlog.json`](https://github.com/nathanmcnulty/azd-maester-azureautomation/blob/main/docs/backlog.json) | `azd init -t nathanmcnulty/azd-maester-azureautomation` | `cd automation-account` then `azd up` |
-| `container-app-job` | [`nathanmcnulty/azd-maester-containerappjob`](https://github.com/nathanmcnulty/azd-maester-containerappjob) | [`docs/backlog.json`](https://github.com/nathanmcnulty/azd-maester-containerappjob/blob/main/docs/backlog.json) | `azd init -t nathanmcnulty/azd-maester-containerappjob` | `cd container-app-job` then `azd up` |
+| `container-app-job` | [`nathanmcnulty/azd-maester-containerappjob`](https://github.com/nathanmcnulty/azd-maester-containerappjob) | [`docs/backlog.json`](https://github.com/nathanmcnulty/azd-maester-containerappjob/blob/main/docs/backlog.json) | `azd init -t nathanmcnulty/azd-maester-containerappjob` | **Deployment on hold** pending PowerShell 7.6 image, bootstrap, and delivery qualification |
 | `function-app` | [`nathanmcnulty/azd-maester-functionapp`](https://github.com/nathanmcnulty/azd-maester-functionapp) | [`docs/backlog.json`](https://github.com/nathanmcnulty/azd-maester-functionapp/blob/main/docs/backlog.json) | `azd init -t nathanmcnulty/azd-maester-functionapp` | `cd function-app` then `azd up` |
 | `azure-devops` | [`nathanmcnulty/azd-maester-azuredevops`](https://github.com/nathanmcnulty/azd-maester-azuredevops) | [`docs/backlog.json`](https://github.com/nathanmcnulty/azd-maester-azuredevops/blob/main/docs/backlog.json) | `azd init -t nathanmcnulty/azd-maester-azuredevops` | `cd azure-devops` then `azd up` |
 
-Each standalone README names its own `azd init -t` source and documents its
+The retained Automation, Container Job, and Function runtimes pin Maester
+2.3.0. The retained Azure DevOps runtime pins 2.2.0. The Container Job package
+pin covers the assessment runner. Deployment stays on hold until its
+PowerShell 7.6 image, bootstrap, and delivery paths are qualified.
+
+See the [bounded migration record](docs/retained-maester-230-migration.md)
+for the adopted draft bytes and the remaining consent work.
+
+Each standalone README names its own azd init source and documents its
 supported Maester pin. See the [verified release and host evidence](docs/maester-release-tracking.md)
 for the current snapshot and the catalog's read-only upstream release report.
 The standalone templates vendor shared hooks, permissions and the optional
-report web app from [`azd-reference`](https://github.com/nathanmcnulty/azd-reference).
-Each host records exact component revisions and hashes in `azd-components.lock.json`.
+report web app from [azd-reference](https://github.com/nathanmcnulty/azd-reference).
+Each host records exact component revisions and hashes in azd-components.lock.json.
 
 The [legacy permission inventory](azd-permissions.json) covers Azure roles
 assigned by the retained templates. Defaults apply within each selected host.
@@ -107,13 +115,11 @@ For a new deployment, run the standalone `azd init -t` command from the mapping
 table, then run `azd up` from the initialized template root.
 
 For an existing checkout of this catalog repository, choose a retained solution
-folder and run `azd up` there:
+folder from the commands below. The retained Container Job is on deployment
+hold for both new and existing environments.
 
 - ### [automation-account](automation-account/README.md)
   - `cd automation-account`
-  - `azd up`
-- ### [container-app-job](container-app-job/README.md)
-  - `cd container-app-job`
   - `azd up`
 - ### [function-app](function-app/README.md)
   - `cd function-app`
@@ -123,8 +129,8 @@ folder and run `azd up` there:
   - `azd up`
 
 The repository root has no deployable infrastructure. If you run `azd up` from
-the root, the guard prints these folder-specific legacy commands and exits before
-provisioning.
+the root, the guard exits before provisioning. It lists the available retained
+commands and the Container Job deployment hold.
 
 `azd up` runs a full interactive preprovision wizard for include flags and required values (for example security group and Azure DevOps org/project).
 

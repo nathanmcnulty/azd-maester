@@ -94,6 +94,7 @@ if ($resourceGroupExists) {
   $matchingAccounts = @($accountList.value | Where-Object { $_.name -ieq $aaName })
   if ($matchingAccounts.Count -gt 1) { throw 'Automation account inventory has duplicate target names.' }
 }
+$preserveChildren = @{ runbooks = $false; schedules = $false }
 if ($resourceGroupExists -and $matchingAccounts.Count -eq 1) {
   $accountJson = & az rest --method GET --uri "https://management.azure.com$expectedAccountId`?api-version=2023-11-01" --subscription $SubscriptionId -o json
   if ($LASTEXITCODE -ne 0 -or [string]::IsNullOrWhiteSpace($accountJson)) { throw 'Could not inspect the exact Automation account.' }
@@ -114,6 +115,28 @@ if ($resourceGroupExists -and $matchingAccounts.Count -eq 1) {
     throw 'Automation jobSchedule inventory was incomplete.'
   }
   $jobSchedules = @($schedulesResponse.value)
+  foreach ($child in @(
+    @{ collection = 'runbooks'; name = 'maester-runbook' },
+    @{ collection = 'schedules'; name = 'maester-weekly-sunday' }
+  )) {
+    $collection = $child.collection
+    $uri = "https://management.azure.com$expectedAccountId/${collection}?api-version=2023-11-01"
+    $raw = & az rest --method GET --uri $uri --subscription $SubscriptionId -o json
+    if ($LASTEXITCODE -ne 0 -or [string]::IsNullOrWhiteSpace($raw)) {
+      throw "Could not verify the live Automation $collection inventory."
+    }
+    $inventory = $raw | ConvertFrom-Json -ErrorAction Stop
+    Assert-MaesterCompleteInventory -Response $inventory -Name $collection
+    $childId = "$expectedAccountId/$collection/$($child.name)"
+    $matches = @($inventory.value | Where-Object { $_.name -ieq $child.name -or $_.id -ieq $childId })
+    if ($matches.Count -gt 1 -or ($matches.Count -eq 1 -and
+        ($matches[0].id -ine $childId -or $matches[0].name -ine $child.name -or
+          $matches[0].type -ine "Microsoft.Automation/automationAccounts/$collection"))) {
+      throw "The existing Automation $collection child has ambiguous or unexpected identity."
+    }
+    $preserveChildren[$collection] = $matches.Count -eq 1
+  }
+
 }
 
 $ownership = if ($resourceGroupExists) {
@@ -129,9 +152,14 @@ $ownership = if ($resourceGroupExists) {
 }
 
 if ($ownership.OwnedJobScheduleId) {
+  if (-not $preserveChildren.runbooks -or -not $preserveChildren.schedules) {
+    throw 'An owned weekly association requires its exact runbook and schedule. Reconcile the missing child before provisioning.'
+  }
   Write-Host "Verified existing template jobSchedule '$($ownership.OwnedJobScheduleId)'; its linkage and resource lock remain intact."
 }
 Set-MaesterAzdValue -EnvironmentName $EnvironmentName -ProjectRoot $projectRoot -Name 'AUTOMATION_JOB_SCHEDULE_ID' -Value $ownership.JobScheduleId
+Set-MaesterAzdValue -EnvironmentName $EnvironmentName -ProjectRoot $projectRoot -Name 'AUTOMATION_PRESERVE_RUNBOOK' -Value $preserveChildren.runbooks.ToString().ToLowerInvariant()
+Set-MaesterAzdValue -EnvironmentName $EnvironmentName -ProjectRoot $projectRoot -Name 'AUTOMATION_PRESERVE_SCHEDULE' -Value $preserveChildren.schedules.ToString().ToLowerInvariant()
 # Check Automation Account quota in the target region
 if ($location) {
   Write-Host "Checking Automation Account quota in region '$location'..."
