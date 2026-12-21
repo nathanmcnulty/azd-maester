@@ -88,12 +88,24 @@ function Invoke-Maester {
   if ($env:RUNNER_TEST_MODE -eq 'handled-error') {
     try { Write-Error 'simulated internally handled error' -ErrorAction Stop } catch {}
   }
-  if ($env:RUNNER_TEST_MODE -in @('result','invalid-counts','emitted-error','handled-error')) {
+  if ($env:RUNNER_TEST_MODE -in @('result','invalid-counts','emitted-error','handled-error','engine-missing','required-skipped')) {
     $name = if ($strictAssessment) { 'assessment.html' } else { 'report.html' }
     Set-Content -LiteralPath (Join-Path $tempRoot $name) -Value '<html>security finding</html>'
     if ($strictAssessment) {
-      Set-Content $junitPath '<testsuites tests="5" errors="0" failures="1" disabled="3" />'
       $result = New-TestAssessmentResult $testsPath
+      if ($env:RUNNER_TEST_MODE -eq 'required-skipped') {
+        foreach ($entry in $result.Tests | Where-Object Id -In 'MT.1068','MT.1069') {
+          $entry.Result = 'Skipped'
+          $entry.ErrorRecord = @()
+        }
+        $result.PassedCount = 0
+        $result.FailedCount = 0
+        $result.SkippedCount = 3
+        Set-Content $junitPath '<testsuites tests="5" errors="0" failures="0" disabled="5" />'
+      }
+      elseif ($env:RUNNER_TEST_MODE -ne 'engine-missing') {
+        Set-Content $junitPath '<testsuites tests="5" errors="0" failures="1" disabled="3" />'
+      }
       if ($env:RUNNER_TEST_MODE -eq 'invalid-counts') { $result.TotalCount = 999 }
       $result | Add-Member OutputFiles ([pscustomobject]@{ OutputHtmlFile = (Join-Path $tempRoot 'assessment.html') })
       if ($MailRecipient) {
@@ -197,7 +209,7 @@ function Set-BlobContent {
   }
 
   It 'does not claim, send, or publish for <mode> with mail configured' -ForEach @(
-    @{mode='emitted-error'}, @{mode='invalid-counts'}
+    @{mode='emitted-error'}, @{mode='invalid-counts'}, @{mode='engine-missing'}, @{mode='required-skipped'}
   ) {
     $env:RUNNER_TEST_TEMP_ROOT = Join-Path $TestDrive "mail-$mode"
     $env:RUNNER_TEST_MODE = $mode

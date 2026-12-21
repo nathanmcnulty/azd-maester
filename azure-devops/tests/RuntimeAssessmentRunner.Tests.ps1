@@ -121,7 +121,7 @@ Describe 'Complete Azure DevOps runner assessment boundary (offline)' {
       if ($global:RuntimeAssessmentHarness.Mode -eq 'late-stale-junit') {
         $rawXml = '<testsuites tests="5" errors="0" failures="1" disabled="3" />'
         Set-Content (Join-Path $working 'test-results/test-results.xml') $rawXml
-      } else {
+      } elseif ($global:RuntimeAssessmentHarness.Mode -ne 'no-witness') {
         Set-Content $PesterConfiguration.TestResult.OutputPath.Value "<testsuites tests=`"5`" errors=`"$errors`" failures=`"1`" disabled=`"$disabled`" />"
       }
       $r
@@ -163,13 +163,14 @@ Describe 'Complete Azure DevOps runner assessment boundary (offline)' {
     $r.Permissions.DeclaredReadRoleCount | Should -Be 8
     $r.Assessment.Counts.TotalCount | Should -Be 5
   }
-  It 'rejects <_> before any publication, mail or successful receipt' -ForEach @('maester-error','permission-error','engine-error','core-skipped','no-report','duplicate-output') {
+  It 'rejects <_> before any publication, mail or successful receipt' -ForEach @('maester-error','permission-error','engine-error','core-skipped','no-report','duplicate-output','no-witness') {
     $global:RuntimeAssessmentHarness.Mode=$_
     $global:RuntimeAssessmentHarness.LatestBytes = 'previous private report'
     $global:RuntimeAssessmentHarness.Scopes += 'Mail.Send'
     { & (Join-Path $stagedScripts 'Invoke-MaesterAzureDevOpsRun.ps1') @run -IncludeMailSend true -MailRecipient 'recipient@example.invalid' -FailOnTestFailures false } | Should -Throw '*assessment.*'
     $global:RuntimeAssessmentHarness.Uploads | Should -Be 0
     $global:RuntimeAssessmentHarness.LatestBytes | Should -BeExactly 'previous private report'
+    $global:RuntimeAssessmentHarness.Claims | Should -Be 0
     $global:RuntimeAssessmentHarness.Mail | Should -Be 0
     Test-Path (Join-Path $global:RuntimeAssessmentHarness.OutputFolder 'assessment-evidence.json') | Should -BeFalse
     $env:MAESTER_FOLDER_DRIFT | Should -Be 'unapproved-inherited-folder'
