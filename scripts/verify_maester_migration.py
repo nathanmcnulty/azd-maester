@@ -11,19 +11,19 @@ from pathlib import Path
 
 REVISIONS = {
     "reference": "2379aad1aaa62213756279a271f48a3c197df475",
-    "function": "79d3bd65edde9c9f3ba853d2b410b5dc47b77222",
-    "container": "33439e7686e00f68fecd8bd6dc0e69ecb30c0e1a",
-    "automation": "3e1cd88d3f65e6412505249ad030c9a839f4d868",
-    "ado": "d51fa41c0021a489942c12d667ca5eeaad79f909",
+    "function": "e788efd1ee016e84c1c7ad11c9289ad526fc9371",
+    "container": "a5890d490817b51629a508b4c834e3f7308808a8",
+    "automation": "0457822e8d8440e80bf1a42b0b23e62dbd74ac84",
+    "ado": "b3de6606c37ea0b2566e92c1304cb4cdd3459112",
 }
 SWA_REVISION = "d64d4d66143e1b71866fd312bdd916f6786e4958"
 SWA_SOURCE = "examples/swa-report-viewer"
 SWA_REPOSITORY = "https://github.com/nathanmcnulty/azd-reference"
 PESTER_TESTS = {
-    "function": ("SwaPublisher", "SwaLifecycle", "DriftIsolation"),
+    "function": ("SwaPublisher", "SwaLifecycle", "DriftIsolation", "CustomTests"),
     "container": ("CustomTests", "DriftRun", "DriftInputs", "DriftIsolation"),
-    "automation": ("DriftIsolation",),
-    "ado": ("DriftRun", "DriftInputs", "DriftIsolation", "DriftOutputScope"),
+    "automation": ("DriftIsolation", "SwaViewer"),
+    "ado": ("DriftRun", "DriftInputs", "DriftIsolation", "DriftOutputScope", "CustomTests", "CustomPipeline"),
 }
 
 
@@ -41,9 +41,10 @@ def verify_checkout(name, checkout):
         raise ValueError(f"{name}: path must be the checkout root")
 
 
-def verify_swa(reference, checkout, manifest, revision_field, vendor, *, consumer_files=()):
+def verify_swa(reference, checkout, manifest, revision_field, vendor, *,
+               consumer_files=(), repository_field="repository"):
     lock = json.loads((checkout / manifest).read_text(encoding="utf-8"))
-    if lock["repository"] != SWA_REPOSITORY or lock[revision_field] != SWA_REVISION:
+    if lock[repository_field] != SWA_REPOSITORY or lock[revision_field] != SWA_REVISION:
         raise ValueError(f"{manifest}: unexpected Reference repository or pin")
     tree = git(reference, "rev-parse", f"{SWA_REVISION}:{SWA_SOURCE}").decode().strip()
     if revision_field == "commit" and lock["tree"] != tree:
@@ -81,8 +82,8 @@ def verify_swa(reference, checkout, manifest, revision_field, vendor, *, consume
     print(f"{manifest}: {len(workload_files)} workload files match Reference {SWA_REVISION}", flush=True)
 
 
-def run_pester(checkout, suites):
-    paths = [str(checkout / "tests" / f"{suite}.Tests.ps1") for suite in suites]
+def run_pester(checkout, suites, *, test_directory="tests"):
+    paths = [str(checkout / test_directory / f"{suite}.Tests.ps1") for suite in suites]
     literals = ", ".join("'" + path.replace("'", "''") + "'" for path in paths)
     command = (
         "$ErrorActionPreference='Stop'; Import-Module Pester -RequiredVersion 6.2.0; "
@@ -107,11 +108,19 @@ def main():
                "revision", "viewer/vendor/Azd.SwaReportViewer")
     verify_swa(checkouts["reference"], checkouts["container"], "publisher/reference-lock.json",
                "commit", "publisher/vendor", consumer_files={"README.md"})
+    automation_vendor = "viewer/vendor/Azd.MaesterSwaPrototype"
+    verify_swa(checkouts["reference"], checkouts["automation"], f"{automation_vendor}/source.json",
+               "sourceRevision", automation_vendor, consumer_files={"source.json"},
+               repository_field="sourceRepository")
     for name, suites in PESTER_TESTS.items():
         print(f"{name}: verifying reviewed fixtures at {REVISIONS[name]}", flush=True)
         run_pester(checkouts[name], suites)
-    subprocess.run(["node", "--test", "tests/SwaPublisher.test.cjs"],
+    run_pester(checkouts["container"], ("ViewerAuth", "ViewerHostStage", "ViewerPrivateFoundation",
+                                       "ViewerRunner", "ViewerStageReceipt"), test_directory="viewer/tests")
+    subprocess.run(["node", "--test", "tests/SwaPublisher.test.cjs", "tests/SwaPublisherLifecycle.test.cjs"],
                    cwd=checkouts["container"], check=True)
+    subprocess.run(["node", "--test", "tests/SwaViewer.test.cjs"],
+                   cwd=checkouts["automation"], check=True)
 
 
 if __name__ == "__main__":
