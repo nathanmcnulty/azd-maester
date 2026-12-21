@@ -53,7 +53,7 @@
       "path": "container-app-job/Dockerfile",
       "sourceRepository": "nathanmcnulty/azd-maester-containerappjob",
       "sourceCommit": "9e8dbeb7ddc2910d6995f393a5ccee7d4a0b21e6",
-      "sha256": "AA97A22CC7BAFF67B2C94FBFD9E6A3F7A9D6840814A19C59AC4D044FFBF0F199",
+      "sha256": "C426773061D77C098CC6D5BA156BA14390A1CD00B7A8C059C7C4D9C3F42DA326",
       "sourceSha256": "6D05903881093F7F00B8BE6C36260D250B20C8AD3203BD21FDF71DAF2A311A72",
       "sourceMatch": false,
       "legacyReason": "Retains Maester 2.3.0 and packages only the retained runner and assessment module with the verified standalone PowerShell engine.",
