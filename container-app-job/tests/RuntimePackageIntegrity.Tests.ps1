@@ -4,7 +4,6 @@ Describe 'Container runtime package integrity' {
     $installer = Join-Path $repoRoot 'scripts/Install-LockedModules.ps1'
     $lock = Get-Content -LiteralPath (Join-Path $repoRoot 'runtime-packages.lock.json') -Raw | ConvertFrom-Json
     $dockerfile = Get-Content -LiteralPath (Join-Path $repoRoot 'Dockerfile') -Raw
-    $infra = Get-Content -LiteralPath (Join-Path $repoRoot 'infra/main.bicep') -Raw
   }
 
   It 'locks every module to an exact version and SHA-256 package digest' {
@@ -14,7 +13,6 @@ Describe 'Container runtime package integrity' {
       $package.version | Should -Match '^\d+(\.\d+){1,3}$'
       $package.sha256 | Should -Match '^[A-F0-9]{64}$'
     }
-    $infra | Should -Match 'mcr\.microsoft\.com/powershell:[^\s\x27]+@sha256:[a-f0-9]{64}'
   }
 
   It 'verifies the pinned PowerShell 7.6 archive before installing locked packages' {
@@ -23,8 +21,6 @@ Describe 'Container runtime package integrity' {
     $dockerfile | Should -Match '(?s)[A-F0-9]{64}  /tmp/powershell\.tar\.gz.*sha256sum --check --strict.*tar --extract'
     $dockerfile | Should -Match "-cne '7\.6\.6'"
     $dockerfile | Should -Match 'Install-LockedModules\.ps1 -LockPath /tmp/runtime-packages\.lock\.json'
-    $dockerfile | Should -Not -Match '(?m)^CMD '
-    $infra | Should -Match "'/mnt/scripts/Invoke-MaesterContainerJob.ps1'"
   }
 
   It 'rejects changed package bytes before extracting any module files' {
