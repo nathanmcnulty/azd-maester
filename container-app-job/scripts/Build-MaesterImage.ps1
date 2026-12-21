@@ -124,6 +124,17 @@ if (-not $jobPayload -or -not $jobPayload.properties.template.containers) {
   throw "Container App Job '$ContainerAppJobName' has no container template."
 }
 
+$template = $jobPayload.properties.template
+$container = @($template.containers)
+if ($container.Count -ne 1 -or
+    -not $container[0].PSObject.Properties['command'] -or
+    @($container[0].command).Count -ne 3 -or
+    ($container[0].command -join ' ') -cne '/bin/sh /opt/maester/Start-MaesterContainerJob.sh acr' -or
+    ($template.PSObject.Properties['volumes'] -and @($template.volumes).Count) -or
+    ($container[0].PSObject.Properties['volumeMounts'] -and @($container[0].volumeMounts).Count)) {
+  throw 'The selected Container App Job does not have the unmounted ACR runtime command.'
+}
+
 Write-Host "Building and pushing Maester image to ACR '$acrName'..."
 Write-Host "Image: $imageFqdn"
 

@@ -5,3 +5,6 @@ azd-components.lock.json text eol=lf
 /function-app/infra/main.bicep text eol=lf
 shared/scripts/** text eol=lf
 shared/Azd.GraphAuthentication/** text eol=lf
+/container-app-job/runtime-packages.lock.json text eol=lf
+/container-app-job/scripts/Start-Maester*.sh text eol=lf
+/container-app-job/scripts/Get-MaesterRuntimeBundle.ps1 text eol=lf

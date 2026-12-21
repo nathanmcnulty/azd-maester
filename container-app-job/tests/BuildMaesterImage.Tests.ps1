@@ -64,7 +64,7 @@ Describe 'Maester ACR image target' {
           identity = @{}
           properties = [pscustomobject]@{
             configuration = [pscustomobject]@{ registries = @() }
-            template = [pscustomobject]@{ containers = @([pscustomobject]@{ image = 'old-image' }) }
+            template = [pscustomobject]@{ containers = @([pscustomobject]@{ image = 'old-image'; command = @('/bin/sh','/opt/maester/Start-MaesterContainerJob.sh','acr') }) }
           }
         }
       }
@@ -96,7 +96,7 @@ Describe 'Maester ACR image target' {
         identity = @{}
         properties = [pscustomobject]@{
           configuration = [pscustomobject]@{ registries = @() }
-          template = [pscustomobject]@{ containers = @([pscustomobject]@{ image = 'old-image' }) }
+          template = [pscustomobject]@{ containers = @([pscustomobject]@{ image = 'old-image'; command = @('/bin/sh','/opt/maester/Start-MaesterContainerJob.sh','acr') }) }
         }
       }
     }
@@ -118,6 +118,22 @@ Describe 'Maester ACR image target' {
     Should -Invoke Invoke-RestMethod -Times 0
   }
 
+  It 'rejects a legacy or Blob bootstrap job before remote build' -ForEach @(
+    @{ JobCommand = @('pwsh','-File','/mnt/scripts/Invoke-MaesterContainerJob.ps1') },
+    @{ JobCommand = @('/bin/sh','-c','bootstrap') }
+  ) {
+    Mock Invoke-RestMethod {
+      [pscustomobject]@{ properties = [pscustomobject]@{
+        template = [pscustomobject]@{ containers = @([pscustomobject]@{ image = 'old'; command = $JobCommand }) }
+      } }
+    }
+    { & $buildScript -SubscriptionId $subscriptionId -TenantId $tenantId -ResourceGroupName $resourceGroupName `
+        -EnvironmentName 'verylongenvironment' -ContainerAppJobName $deployedJobName -AcrName 'crmaestertest' } |
+      Should -Throw '*unmounted ACR runtime command*'
+    $global:maesterBuildCalls | Should -Be 0
+    Should -Invoke Invoke-RestMethod -Times 0 -ParameterFilter { $Method -eq 'PUT' }
+  }
+
   It 'does not update the job if ACR cannot resolve a digest' {
     $global:maesterDigest = 'latest'
     Mock Invoke-RestMethod {
@@ -126,7 +142,7 @@ Describe 'Maester ACR image target' {
         location = 'eastus2'; tags = @{}; identity = @{}
         properties = [pscustomobject]@{
           configuration = [pscustomobject]@{ registries = @() }
-          template = [pscustomobject]@{ containers = @([pscustomobject]@{ image = 'old-image' }) }
+          template = [pscustomobject]@{ containers = @([pscustomobject]@{ image = 'old-image'; command = @('/bin/sh','/opt/maester/Start-MaesterContainerJob.sh','acr') }) }
         }
       }
     }
@@ -149,7 +165,7 @@ Describe 'Maester ACR image target' {
         identity = @{}
         properties = [pscustomobject]@{
           configuration = [pscustomobject]@{ registries = @() }
-          template = [pscustomobject]@{ containers = @([pscustomobject]@{ image = 'old-image' }) }
+          template = [pscustomobject]@{ containers = @([pscustomobject]@{ image = 'old-image'; command = @('/bin/sh','/opt/maester/Start-MaesterContainerJob.sh','acr') }) }
         }
       }
     }
