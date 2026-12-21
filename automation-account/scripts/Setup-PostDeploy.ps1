@@ -436,10 +436,16 @@ function Read-RetainedJobSchedulePropertiesSha256 {
     $properties = [pscustomobject]$exact.properties
     $parameters = $properties.PSObject.Properties['parameters']
     $worker = $properties.PSObject.Properties['runOn']
+    foreach ($link in @($properties.schedule, $properties.runbook)) {
+      if ($link -is [array] -or ($link -isnot [pscustomobject] -and $link -isnot [System.Collections.IDictionary]) -or
+          ([pscustomobject]$link).name -isnot [string]) {
+        throw 'The fresh Automation association must have scalar linkage names in single objects.'
+      }
+    }
     if (-not $parameters -or
         ($null -ne $parameters.Value -and (ConvertTo-MaesterCanonicalJson $parameters.Value) -cne '{}') -or
         ($worker -and $null -ne $worker.Value -and ($worker.Value -isnot [string] -or $worker.Value -cne ''))) {
-      throw 'The fresh Automation association must have empty parameters and use the cloud worker.'
+      throw 'The fresh Automation association must have scalar linkage names, empty parameters and cloud execution.'
     }
   }
   $exactProperties = ConvertTo-MaesterJobSchedulePropertiesJson $exact.properties

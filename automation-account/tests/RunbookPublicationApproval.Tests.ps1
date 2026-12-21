@@ -112,6 +112,14 @@ function global:Invoke-RestMethod {
         if ($FreshDetail -ceq 'missing') { $job.properties.Remove('parameters') }
         if ($FreshDetail -ceq 'hybrid') { $job.properties.runOn = 'fixture-worker' }
         if ($FreshDetail -ceq 'typed') { $job.properties.runOn = $false }
+        if ($FreshDetail -ceq 'linkage') {
+          $job.properties.schedule.name = @('maester-weekly-sunday')
+          $job.properties.runbook.name = @('maester-runbook')
+        }
+        if ($FreshDetail -ceq 'wrapped-linkage') {
+          $job.properties.schedule = @([pscustomobject]@{name='maester-weekly-sunday'})
+          $job.properties.runbook = @([pscustomobject]@{name='maester-runbook'})
+        }
         if ($FreshDetail -ceq 'empty') { $job.properties.parameters = @{}; $job.properties.runOn = '' }
       }
       if ($WrongExactAssociation) { $job.id = "$($f.account)/jobSchedules/55555555-5555-4555-8555-555555555555" }
@@ -253,7 +261,7 @@ if ($result) { 'AUTOMATION_TEST_PLAN=' + ($result | ConvertTo-Json -Depth 30 -Co
   }
 
   It 'refuses ownership on fresh <shape> readback' -ForEach @(
-    @{shape='parameters'}, @{shape='missing'}, @{shape='hybrid'}, @{shape='typed'}
+    @{shape='parameters'}, @{shape='missing'}, @{shape='hybrid'}, @{shape='typed'}, @{shape='linkage'}, @{shape='wrapped-linkage'}
   ) {
     $output = & pwsh -NoLogo -NoProfile -File $harnessPath -LogPath $log -Approval $plan.planHash -FreshDetail $shape 2>&1
     $LASTEXITCODE | Should -Be 1
