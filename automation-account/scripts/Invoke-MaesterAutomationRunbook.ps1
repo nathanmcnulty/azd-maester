@@ -109,6 +109,75 @@ function Get-PlainToken {
   finally { [System.Runtime.InteropServices.Marshal]::ZeroFreeBSTR($ssPtr) }
 }
 
+function Get-MaesterMailExecutionKey {
+  $jobId = [guid]::Empty
+  if ([guid]::TryParse([string]$PSPrivateMetadata.JobId.Guid, [ref]$jobId) -and $jobId -ne [guid]::Empty) {
+    $jobId.ToString('D')
+  }
+}
+
+function Invoke-MaesterMailOnce {
+  param(
+    [Parameter(Mandatory)]$AssessmentResult,
+    [string]$Recipient,
+    [string]$Lane,
+    [string]$ExecutionKey,
+    [string]$StorageAccountName,
+    [string]$ArchiveContainer,
+    [string]$StorageToken
+  )
+
+  if ([string]::IsNullOrWhiteSpace($Recipient)) { return 'Disabled' }
+  if ($Lane -cnotin @('automation-account','container-app-job','function-app','azure-devops') -or
+      [string]::IsNullOrWhiteSpace($ExecutionKey) -or $StorageAccountName -cnotmatch '^[a-z0-9]{3,24}\z' -or
+      $ArchiveContainer -cnotmatch '^[a-z0-9](?!.*--)[a-z0-9-]{1,61}[a-z0-9]\z' -or
+      [string]::IsNullOrWhiteSpace($StorageToken)) {
+    Write-Warning 'Mail dispatch blocked because the stable execution identity or archive authorization is unavailable.'
+    return 'DispatchBlocked'
+  }
+
+  # The archive claim survives worker retries. Never release or retry the claim:
+  # a crash after creation can suppress an unsent notification.
+  $key = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData(
+      [Text.Encoding]::UTF8.GetBytes("$Lane/$ExecutionKey"))).ToLowerInvariant()
+  $uri = "https://$StorageAccountName.blob.core.windows.net/$ArchiveContainer/maester-mail-dispatch/$Lane/$key.json"
+  $headers = @{
+    Authorization = "Bearer $StorageToken"
+    'x-ms-version' = '2023-11-03'
+    'x-ms-blob-type' = 'BlockBlob'
+    'If-None-Match' = '*'
+  }
+  try {
+    $claim = Invoke-WebRequest -Method Put -Uri $uri -Headers $headers -ContentType 'application/json' `
+      -Body '{"kind":"MaesterMailDispatchClaim","version":1}' -SkipHttpErrorCheck -MaximumRedirection 0 -MaximumRetryCount 0 `
+      -TimeoutSec 60 -OperationTimeoutSeconds 60 -ErrorAction Stop
+  }
+  catch {
+    Write-Warning 'Mail dispatch claim response is unknown. Send withheld.'
+    return 'ClaimUnverified'
+  }
+  if ([int]$claim.StatusCode -eq 412 -and [string]@($claim.Headers['x-ms-error-code'])[0] -ceq 'ConditionNotMet') {
+    Write-Warning 'Mail dispatch was already claimed for this execution. Delivery remains unverified.'
+    return 'AlreadyClaimed'
+  }
+  if ([int]$claim.StatusCode -ne 201) {
+    Write-Warning "Mail dispatch claim failed with HTTP $([int]$claim.StatusCode). Send withheld."
+    return 'ClaimUnverified'
+  }
+
+  try {
+    $mailOutput = @(Send-MtMail -MaesterResults $AssessmentResult -Recipient $Recipient -UserId $Recipient -ErrorAction Stop 2>&1)
+    if (@($mailOutput | Where-Object { $_ -is [Management.Automation.ErrorRecord] }).Count -gt 0) {
+      throw 'mail.emittedError'
+    }
+  }
+  catch {
+    Write-Warning 'Mail dispatch did not confirm its response. Delivery remains unverified.'
+    return 'DispatchUncertain'
+  }
+  Write-Output 'UpstreamUnverified'
+}
+
 function Set-BlobContent {
   param(
     [Parameter(Mandatory = $true)][string]$AccountName,
@@ -570,12 +639,6 @@ $maesterInvokeParameters = @{
   PesterConfiguration = $pesterConfig
 }
 
-if (-not [string]::IsNullOrWhiteSpace($MailRecipient)) {
-  $maesterInvokeParameters['MailRecipient'] = $MailRecipient
-  $maesterInvokeParameters['MailUserId'] = $MailRecipient
-  Write-Output 'Upstream inline email is configured; delivery is unverified.'
-}
-
 $previousDriftRoot = [Environment]::GetEnvironmentVariable('MAESTER_FOLDER_DRIFT', 'Process')
 try {
   [Environment]::SetEnvironmentVariable('MAESTER_FOLDER_DRIFT', [System.Management.Automation.Language.NullString]::Value, 'Process')
@@ -610,6 +673,7 @@ Write-Output 'Maester run completed. Report generated successfully.'
 # Upload results to storage
 # ──────────────────────────────────────────────
 
+$storageToken = $null
 if (-not [string]::IsNullOrWhiteSpace($StorageAccountName)) {
   $storageToken = Get-PlainToken -ResourceUrl 'https://storage.azure.com/'
   $timestamp = Get-Date -Format 'yyyy-MM-dd-HHmmss'
@@ -643,6 +707,14 @@ if (-not [string]::IsNullOrWhiteSpace($WebAppName) -and -not [string]::IsNullOrW
 }
 elseif (-not [string]::IsNullOrWhiteSpace($WebAppName)) {
   Write-Warning "WebAppName is set to '$WebAppName' but WebAppResourceGroupName is missing. Skipping Web App content publish."
+}
+
+if (-not [string]::IsNullOrWhiteSpace($MailRecipient)) {
+  $assessmentResult = @($maesterOutput | Where-Object { $null -ne $_ -and $_.PSObject.Properties['Tests'] })[0]
+  $mailState = Invoke-MaesterMailOnce -AssessmentResult $assessmentResult -Recipient $MailRecipient `
+    -Lane 'automation-account' -ExecutionKey (Get-MaesterMailExecutionKey) `
+    -StorageAccountName $StorageAccountName -ArchiveContainer $ExportContainer -StorageToken $storageToken
+  Write-Output "Mail dispatch: $mailState. Delivery remains unverified."
 }
 
 Write-Output "Runbook finished at $(Get-Date -Format 'u')"

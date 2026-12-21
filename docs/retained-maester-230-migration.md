@@ -91,8 +91,29 @@ The existing catalog Automation validator remains job-status/stream-based.
 It does not gain the standalone job-content-bound assessment receipt protocol;
 passing offline tests is not end-to-end job-bound assessment verification.
 Reviewed setup-consent, runtime-only validation modes, new failure diagnostics,
-and native host acceptance remain separate work. Existing configured inline mail
-behavior remains opt-in through its prior setting; delivery is not proven.
+and native host acceptance remain separate work.
+
+## Optional mail dispatch
+
+Automation, Container App Job, and Function retain their configured recipient
+settings. Azure DevOps still requires its explicit mail capability. The runners
+check emitted invocation errors and structured assessment health before using
+the existing Storage OAuth authorization to create a private archive claim.
+Only the positive conditional Blob create response authorizes a Maester sender
+call. A missing prerequisite or uncertain claim prevents dispatch.
+
+The claim uses the Automation job ID, Container App Job execution name, Function
+app plus monitored timer occurrence or validation request ID, or Azure DevOps
+project and build ID. Fresh workers in the same logical execution use the same
+claim. The claim survives a lost response and is never removed or retried by the
+runner. A process that stops after claiming may leave the notification unsent.
+The existing archive lifecycle can delete claims after 365 days. Replay
+suppression depends on a surviving claim at the same configured archive.
+
+The runner makes at most one exported Maester sender call for a retained claim.
+The Graph SDK controls its wire retries. Sender completion, an accepted
+response, or a lost response leaves delivery unverified. The mail tests mock
+both transports and do not alter provider settings or grants.
 
 ## Container assessment follow-through
 

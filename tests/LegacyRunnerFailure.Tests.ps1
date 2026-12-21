@@ -1,10 +1,10 @@
 Describe 'Legacy <Name> runner result boundary' -ForEach @(
-  @{ Name = 'Automation'; RunnerPath = 'automation-account/scripts/Invoke-MaesterAutomationRunbook.ps1'; Invocation = 'Write-Output'; StrictAssessment = $true }
-  @{ Name = 'Container Job'; RunnerPath = 'container-app-job/scripts/Invoke-MaesterContainerJob.ps1'; Invocation = 'Write-Output'; StrictAssessment = $true }
-  @{ Name = 'Function App'; RunnerPath = 'function-app/src/MaesterTimerTrigger/Invoke-MaesterRun.ps1'; Invocation = 'Write-Step'; StrictAssessment = $true }
+  @{ Name = 'Automation'; RunnerPath = 'automation-account/scripts/Invoke-MaesterAutomationRunbook.ps1'; StrictAssessment = $true }
+  @{ Name = 'Container Job'; RunnerPath = 'container-app-job/scripts/Invoke-MaesterContainerJob.ps1'; StrictAssessment = $true }
+  @{ Name = 'Function App'; RunnerPath = 'function-app/src/MaesterTimerTrigger/Invoke-MaesterRun.ps1'; StrictAssessment = $true }
 ) {
   AfterAll {
-    foreach ($name in 'RUNNER_TEST_TEMP_ROOT', 'RUNNER_TEST_MODE', 'RUNNER_TEST_STORAGE', 'RUNNER_TEST_FAIL_UPLOAD') {
+    foreach ($name in 'RUNNER_TEST_TEMP_ROOT', 'RUNNER_TEST_MODE', 'RUNNER_TEST_STORAGE', 'RUNNER_TEST_FAIL_UPLOAD', 'RUNNER_TEST_MAIL') {
       [Environment]::SetEnvironmentVariable($name, $null, 'Process')
     }
   }
@@ -12,10 +12,20 @@ Describe 'Legacy <Name> runner result boundary' -ForEach @(
     $repoRoot = Split-Path $PSScriptRoot -Parent
     $runnerPath = Join-Path $repoRoot $RunnerPath
     $source = Get-Content -LiteralPath $runnerPath -Raw
-    $start = $source.IndexOf("$Invocation `"Running Invoke-Maester")
-    $end = $source.IndexOf('# Publish to web app', $start)
+    $start = $source.IndexOf('$maesterInvokeParameters = @{')
+    $end = switch ($Name) {
+      'Automation' { $source.IndexOf('Write-Output "Runbook finished', $start) }
+      'Container Job' { $source.IndexOf('Write-Output "Container job finished', $start) }
+      'Function App' { $source.IndexOf("`n}`ncatch {`n  `$runError", $start) }
+    }
     if ($start -lt 0 -or $end -le $start) { throw 'Could not isolate the production Maester run and report block.' }
     $runBlock = $source.Substring($start, $end - $start)
+    $ast = [Management.Automation.Language.Parser]::ParseFile($runnerPath, [ref]$null, [ref]$null)
+    $dispatchFunctions = $ast.FindAll({
+      param($node)
+      $node -is [Management.Automation.Language.FunctionDefinitionAst] -and
+        $node.Name -in @('Get-MaesterMailExecutionKey','Invoke-MaesterMailOnce')
+    }, $false).Extent.Text -join "`n"
     $gateSetup = "Import-Module '__GATE__' -Force"
     if ($Name -eq 'Automation') {
       $gateStart = $source.IndexOf('# BEGIN shared pure assessment health contract')
@@ -26,7 +36,27 @@ Describe 'Legacy <Name> runner result boundary' -ForEach @(
     $harness = @'
 $ErrorActionPreference = 'Continue'
 Import-Module Pester -RequiredVersion 6.2.0 -Force
-$maesterInvokeParameters = @{}
+$MailRecipient = $env:RUNNER_TEST_MAIL
+$env:WEBSITE_SITE_NAME = 'func-offline-fixture'
+$env:CONTAINER_APP_JOB_EXECUTION_NAME = 'job-offline-fixture'
+$PSPrivateMetadata = @{JobId=@{Guid='33333333-3333-4333-8333-333333333333'}}
+$Timer = @{ScheduleStatus=@{Next='2026-12-21T00:00:00Z'}}
+$WebAppName = $null
+$WebAppResourceGroupName = $null
+__MAIL_FUNCTIONS__
+function Invoke-WebRequest {
+  [CmdletBinding()]
+  param($Method,$Uri,$Headers,$ContentType,$Body,[switch]$SkipHttpErrorCheck,$MaximumRedirection,$MaximumRetryCount,$TimeoutSec,$OperationTimeoutSeconds)
+  if ($Method -ne 'Put' -or $Headers['If-None-Match'] -ne '*') { throw 'Unexpected fixture transport' }
+  @{ StatusCode=201; Headers=@{} }
+}
+function Send-MtMail {
+  [CmdletBinding()]
+  param($MaesterResults,$Recipient,$UserId,$TestResultsUri)
+  $latest = Test-Path (Join-Path $tempRoot 'latest-attempted')
+  Add-Content (Join-Path $tempRoot 'mail-attempted') "$Recipient/$UserId/$TestResultsUri/$latest"
+}
+function Write-ValidationReceipt { param($Status) }
 $strictAssessment = __STRICT__
 if ($strictAssessment) {
 __GATE_SETUP__
@@ -35,11 +65,14 @@ __GATE_SETUP__
 $tempRoot = $env:RUNNER_TEST_TEMP_ROOT
 $testsPath = Join-Path $tempRoot 'tests'
 $junitPath = Join-Path $tempRoot 'pester-junit.xml'
+$outputHtmlPath = Join-Path $tempRoot 'assessment.html'
 $StorageAccountName = $env:RUNNER_TEST_STORAGE
 $ExportContainer = 'archive'
 $DashboardContainer = 'latest'
 function Write-Step { param([string] $Message) }
 function Invoke-Maester {
+  param($Path,$OutputFolder,$OutputFolderFileName,$PassThru,$NonInteractive,$DisableTelemetry,$SkipVersionCheck,
+    $PesterConfiguration,$MailRecipient,$MailUserId,$MailTestResultsUri)
   if ($env:RUNNER_TEST_MODE -eq 'throw') { throw 'simulated execution failure' }
   if ($env:RUNNER_TEST_MODE -eq 'emitted-error') { Write-Error 'simulated emitted error' }
   if ($env:RUNNER_TEST_MODE -eq 'handled-error') {
@@ -53,6 +86,9 @@ function Invoke-Maester {
       $result = New-TestAssessmentResult $testsPath
       if ($env:RUNNER_TEST_MODE -eq 'invalid-counts') { $result.TotalCount = 999 }
       $result | Add-Member OutputFiles ([pscustomobject]@{ OutputHtmlFile = (Join-Path $tempRoot 'assessment.html') })
+      if ($MailRecipient) {
+        Send-MtMail -MaesterResults $result -Recipient $MailRecipient -UserId $MailUserId -TestResultsUri $MailTestResultsUri
+      }
       return $result
     }
   }
@@ -69,7 +105,7 @@ function Set-BlobContent {
     if ($env:RUNNER_TEST_FAIL_UPLOAD -eq '1') { throw 'simulated upload failure' }
   }
 }
-'@.Replace('__GATE_SETUP__', $gateSetup).Replace('__STRICT__', ('$' + $StrictAssessment.ToString().ToLowerInvariant())).Replace('__GATE__', (Join-Path $repoRoot 'function-app/src/Maester.AssessmentEvidence.psm1').Replace("'", "''")).Replace('__FIXTURE__', (Join-Path $repoRoot 'function-app/tests/fixtures/AssessmentEvidence.ps1').Replace("'", "''")) + "`n" + $runBlock + "`nWrite-Output 'RUNNER_SUCCESS'`n"
+'@.Replace('__MAIL_FUNCTIONS__', $dispatchFunctions).Replace('__GATE_SETUP__', $gateSetup).Replace('__STRICT__', ('$' + $StrictAssessment.ToString().ToLowerInvariant())).Replace('__GATE__', (Join-Path $repoRoot 'function-app/src/Maester.AssessmentEvidence.psm1').Replace("'", "''")).Replace('__FIXTURE__', (Join-Path $repoRoot 'function-app/tests/fixtures/AssessmentEvidence.ps1').Replace("'", "''")) + "`n" + $runBlock + "`nWrite-Output 'RUNNER_SUCCESS'`n"
     $harnessPath = Join-Path $TestDrive 'runner-harness.ps1'
     Set-Content -LiteralPath $harnessPath -Value $harness
   }
@@ -148,6 +184,38 @@ function Set-BlobContent {
     @($output) -join "`n" | Should -Match 'RUNNER_SUCCESS'
     Test-Path -LiteralPath (Join-Path $env:RUNNER_TEST_TEMP_ROOT 'archive-attempted') | Should -BeTrue
     Test-Path -LiteralPath (Join-Path $env:RUNNER_TEST_TEMP_ROOT 'latest-attempted') | Should -BeTrue
+  }
+
+  It 'does not claim, send, or publish for <mode> with mail configured' -ForEach @(
+    @{mode='emitted-error'}, @{mode='invalid-counts'}
+  ) {
+    $env:RUNNER_TEST_TEMP_ROOT = Join-Path $TestDrive "mail-$mode"
+    $env:RUNNER_TEST_MODE = $mode
+    $env:RUNNER_TEST_STORAGE = 'fixture'
+    $env:RUNNER_TEST_FAIL_UPLOAD = '0'
+    $env:RUNNER_TEST_MAIL = 'recipient@example.invalid'
+    try {
+      New-Item -ItemType Directory -Path $env:RUNNER_TEST_TEMP_ROOT | Out-Null
+      $output = & pwsh -NoProfile -File $harnessPath 2>&1
+      $LASTEXITCODE | Should -Be 1 -Because ($output -join "`n")
+      @(Get-ChildItem $env:RUNNER_TEST_TEMP_ROOT -Filter '*-attempted').Count | Should -Be 0
+    } finally { $env:RUNNER_TEST_MAIL = $null }
+  }
+
+  It 'sends once with the configured sender and recipient after a healthy policy report' {
+    $env:RUNNER_TEST_TEMP_ROOT = Join-Path $TestDrive 'mail-healthy'
+    $env:RUNNER_TEST_MODE = 'result'
+    $env:RUNNER_TEST_STORAGE = 'fixture'
+    $env:RUNNER_TEST_FAIL_UPLOAD = '0'
+    $env:RUNNER_TEST_MAIL = 'recipient@example.invalid'
+    try {
+      New-Item -ItemType Directory -Path $env:RUNNER_TEST_TEMP_ROOT | Out-Null
+      $output = & pwsh -NoProfile -File $harnessPath 2>&1
+      $LASTEXITCODE | Should -Be 0 -Because ($output -join "`n")
+      @(Get-Content (Join-Path $env:RUNNER_TEST_TEMP_ROOT 'mail-attempted')) |
+        Should -Be @('recipient@example.invalid/recipient@example.invalid//True')
+      ($output -join "`n") | Should -Match 'Mail dispatch: UpstreamUnverified'
+    } finally { $env:RUNNER_TEST_MAIL = $null }
   }
 
   It 'exits nonzero when publishing the latest report fails' {

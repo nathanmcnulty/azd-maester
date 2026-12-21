@@ -14,7 +14,7 @@ BeforeAll {
   Set-Content (Join-Path $fixtureModuleBase 'maester-tests/fixture.Tests.ps1') '# offline fixture, never executed'
   $fixtureVersions = @{}
   (Get-Content (Join-Path $staged 'runtime-packages.lock.json') -Raw | ConvertFrom-Json).packages | ForEach-Object { $fixtureVersions[$_.name]=$_.version }
-  $envNames = @('idToken','servicePrincipalId','tenantId','AGENT_TEMPDIRECTORY','PSModulePath','BUILD_BUILDID','MAESTER_FOLDER_DRIFT')
+  $envNames = @('idToken','servicePrincipalId','tenantId','AGENT_TEMPDIRECTORY','PSModulePath','BUILD_BUILDID','SYSTEM_TEAMPROJECTID','MAESTER_FOLDER_DRIFT')
   $savedEnv = @{}
   foreach ($name in $envNames) { $savedEnv[$name] = [Environment]::GetEnvironmentVariable($name) }
   $savedFunctions = @{}
@@ -34,12 +34,12 @@ BeforeAll {
 }
 Describe 'Complete Azure DevOps runner assessment boundary (offline)' {
   BeforeEach {
-    $global:RuntimeAssessmentHarness = @{ Mode='good'; Installs=0; Uploads=0; Mail=0; Auth=0; Scopes=@('Directory.Read.All') }
+    $global:RuntimeAssessmentHarness = @{ Mode='good'; Installs=0; Uploads=0; Mail=0; Claims=0; Auth=0; Scopes=@('Directory.Read.All') }
     $working = Join-Path $TestDrive ([guid]::NewGuid().ToString('N'))
     $null = New-Item -ItemType Directory $working
     Push-Location $working
     $env:idToken='offline-federated-token'; $env:servicePrincipalId='offline-client'; $env:tenantId='offline-tenant'
-    $env:AGENT_TEMPDIRECTORY=$working; $env:BUILD_BUILDID='12345'; $env:MAESTER_FOLDER_DRIFT='unapproved-inherited-folder'
+    $env:AGENT_TEMPDIRECTORY=$working; $env:BUILD_BUILDID='12345'; $env:SYSTEM_TEAMPROJECTID='11111111-1111-4111-8111-111111111111'; $env:MAESTER_FOLDER_DRIFT='unapproved-inherited-folder'
     $run = @{ TenantId='offline-tenant'; SubscriptionId='offline-subscription'; ClientId='offline-client'; StorageAccountName='offlinestorage' }
     Mock Import-Module {
       if ([string]$Name -ne (Join-Path $stagedScripts 'Maester.AssessmentEvidence.psm1')) { throw 'Unexpected module import' }
@@ -58,7 +58,16 @@ Describe 'Complete Azure DevOps runner assessment boundary (offline)' {
       if ($Container -eq 'latest') { $global:RuntimeAssessmentHarness.LatestBytes = [IO.File]::ReadAllText($File) }
       if ($global:RuntimeAssessmentHarness.Mode -eq 'publication-error') { throw 'offline publication error' }
     }
-    Mock Send-MtMail { $global:RuntimeAssessmentHarness.Mail++ }
+    Mock Invoke-WebRequest {
+      $Headers['If-None-Match'] | Should -BeExactly '*'
+      $Headers.Authorization | Should -BeExactly 'Bearer offline-token'
+      $global:RuntimeAssessmentHarness.Claims++
+      @{StatusCode=201;Headers=@{}}
+    }
+    Mock Send-MtMail {
+      $global:RuntimeAssessmentHarness.Mail++
+      if ($global:RuntimeAssessmentHarness.Mode -eq 'mail-response-lost') { throw 'Synthetic lost send response.' }
+    }
     Mock Invoke-Maester {
       $PassThru | Should -BeTrue
       $DisableTelemetry | Should -BeTrue
@@ -174,6 +183,16 @@ Describe 'Complete Azure DevOps runner assessment boundary (offline)' {
     $global:RuntimeAssessmentHarness.Mail | Should -Be 1
     (Get-Content (Join-Path $working 'test-results/assessment-evidence.json') -Raw | ConvertFrom-Json).Publication.Mail | Should -Be 'UpstreamUnverified'
   }
+  It 'does not resend or produce a success receipt after an uncertain email response' {
+    $global:RuntimeAssessmentHarness.Mode='mail-response-lost'
+    $global:RuntimeAssessmentHarness.Scopes += 'Mail.Send'
+    { & (Join-Path $stagedScripts 'Invoke-MaesterAzureDevOpsRun.ps1') @run -IncludeMailSend true -MailRecipient 'recipient@example.invalid' } |
+      Should -Throw '*mail.DispatchUncertain*'
+    $global:RuntimeAssessmentHarness.Claims | Should -Be 1
+    $global:RuntimeAssessmentHarness.Mail | Should -Be 1
+    Test-Path (Join-Path $working 'test-results/assessment-evidence.json') | Should -BeFalse
+  }
+
   It 'fails a requested publication instead of emitting findings-only evidence' {
     $global:RuntimeAssessmentHarness.Mode='publication-error'
     { & (Join-Path $stagedScripts 'Invoke-MaesterAzureDevOpsRun.ps1') @run -FailOnTestFailures true } | Should -Throw '*offline publication error*'
