@@ -135,7 +135,23 @@ function ConvertFrom-JsonArrayOrEmpty { @() }
     $s = $global:AdoPreDownFixture
     $s.Values.AZDO_PIPELINE_CREATED = 'true'
     & $entry
-    & $entry
+    $fixturePath = Join-Path $working 'restarted-provider.json'
+    $workerPath = Join-Path $working 'restart-predown.ps1'
+    @{ Values=$s.Values; Definition=$s.Definition; Deleted=$true; Interrupt=$false; FailAcknowledgementWrite=$false } |
+      ConvertTo-Json -Depth 8 | Set-Content -LiteralPath $fixturePath
+    @'
+param([string]$Entry, [string]$Fixture, [string]$WorkingDirectory)
+$ErrorActionPreference = 'Stop'
+$global:AdoPreDownFixture = Get-Content -LiteralPath $Fixture -Raw | ConvertFrom-Json -AsHashtable
+$global:AdoPreDownFixture.DeleteCalls = [Collections.Generic.List[string]]::new()
+Set-Location -LiteralPath $WorkingDirectory
+& $Entry
+if ($global:AdoPreDownFixture.DeleteCalls.Count -ne 0) { throw 'The restarted process repeated the DELETE.' }
+Write-Output 'verified-restart'
+'@ | Set-Content -LiteralPath $workerPath
+    $restart = & ([Environment]::ProcessPath) -NoProfile -File $workerPath -Entry $entry -Fixture $fixturePath -WorkingDirectory $working
+    $LASTEXITCODE | Should -Be 0
+    $restart | Should -Contain 'verified-restart'
     $s.DeleteCalls.Count | Should -Be 1
     $s.DeleteCalls[0] | Should -BeExactly "https://dev.azure.com/org/$($s.Values.AZDO_PROJECT_ID)/_apis/build/definitions/9?api-version=7.1"
     Get-Content -LiteralPath '.azure/fixture/maester-ado-pipeline-9.delete' | Should -Match ':acknowledged:204$'
