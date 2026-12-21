@@ -135,6 +135,19 @@ The generated setup summary in `outputs/<env>-setup-summary.md` includes tracked
 - Key resources are tagged and protected with `CanNotDelete` locks by default
 - Function App identity uses `Website Contributor` (least privilege for web content publish) on the optional Web App
 
+### Validation timeouts
+
+An HTTP 202 from the Functions admin endpoint only acknowledges the request. Check the private completion receipt and the host logs for the same invocation window. The validation trigger emits these stages without logging the supplied payload or trigger metadata.
+
+| Last stage | Where to investigate |
+| --- | --- |
+| No stage | Check host indexing, trigger enablement, and queue decoding before the PowerShell entrypoint. |
+| `InvalidRequest` | The entrypoint received a string that could not be parsed as a nonempty GUID. The queue binding decodes the Base64 storage message before passing the GUID string to PowerShell. |
+| `RunnerDispatch` or `RunnerFailed` | Check the runner's exception, including its validation metadata and dependency checks. |
+| `RunnerReturned` | Check the private receipt. The stage only records that the runner returned. |
+
+For a disposable diagnostic run, capture the `Function.MaesterValidationTrigger` information logs and the Functions host logs through teardown. If the app has no diagnostic sink, temporarily enable file logging with the setting `AzureFunctionsJobHost__logging__fileLoggingMode=always` and restore the prior setting before cleanup. Inspect the matching message in the poison queue if no receipt arrives.
+
 ## Security recommendations
 
 This solution is reasonably secure, but there are additional controls you may choose to implement based on your organization requirements:

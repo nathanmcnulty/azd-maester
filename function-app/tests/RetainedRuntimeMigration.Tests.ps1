@@ -59,6 +59,43 @@ param($Timer, $TriggerMetadata, [string]$ValidationId)
         { & $validationScript 'invalid' $null } | Should -Throw '*requires a nonempty GUID*'
     }
 
+    It 'distinguishes decoded queue input, invalid input, and runner failure without logging payload or metadata' {
+        $timer = New-Item -ItemType Directory -Path (Join-Path $TestDrive 'diagnostics/MaesterTimerTrigger') -Force
+        $validation = New-Item -ItemType Directory -Path (Join-Path $TestDrive 'diagnostics/MaesterValidationTrigger')
+        Copy-Item (Join-Path $root 'src/MaesterValidationTrigger/run.ps1') $validation.FullName
+        @'
+param($Timer, $TriggerMetadata, [string]$ValidationId)
+if ($TriggerMetadata.Fail) { throw 'Fixture runner rejected metadata.' }
+[pscustomobject]@{ Id = $ValidationId; Metadata = $TriggerMetadata }
+'@ | Set-Content (Join-Path $timer.FullName 'Invoke-MaesterRun.ps1')
+
+        $entrypoint = Join-Path $validation.FullName 'run.ps1'
+        $id = [guid]::NewGuid().ToString('D')
+        $metadata = @{ Sentinel = 'metadata stays private' }
+        $wireMessage = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($id))
+        $workerInput = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($wireMessage))
+        $output = @(& $entrypoint $workerInput $metadata 6>&1)
+        $events = @($output | Where-Object { $_ -is [Management.Automation.InformationRecord] })
+        ($events.MessageData -join ',') | Should -BeExactly 'MaesterValidation stage=Bound,MaesterValidation stage=RunnerDispatch,MaesterValidation stage=RunnerReturned'
+        $result = @($output | Where-Object { $_ -isnot [Management.Automation.InformationRecord] })
+        $result.Count | Should -Be 1
+        $result[0].Id | Should -BeExactly $id
+        $result[0].Metadata.Sentinel | Should -BeExactly $metadata.Sentinel
+
+        $events = [Collections.Generic.List[string]]::new()
+        {
+            & $entrypoint $wireMessage $metadata 6>&1 | ForEach-Object { $events.Add([string]$_.MessageData) }
+        } | Should -Throw '*requires a nonempty GUID*'
+        ($events -join ',') | Should -BeExactly 'MaesterValidation stage=Bound,MaesterValidation stage=InvalidRequest'
+
+        $events.Clear()
+        {
+            & $entrypoint $id @{ Fail = $true; Sentinel = $metadata.Sentinel } 6>&1 |
+                ForEach-Object { $events.Add([string]$_.MessageData) }
+        } | Should -Throw '*Fixture runner rejected metadata*'
+        ($events -join ',') | Should -BeExactly 'MaesterValidation stage=Bound,MaesterValidation stage=RunnerDispatch,MaesterValidation stage=RunnerFailed'
+    }
+
     It 'keeps validation request binding while requiring assessment evidence before publication' {
         $validation = Get-Content (Join-Path $root 'src/MaesterValidationTrigger/run.ps1') -Raw
         $validation | Should -Match 'ValidationId'

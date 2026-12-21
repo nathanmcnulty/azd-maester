@@ -390,9 +390,10 @@
       "path": "function-app/src/MaesterValidationTrigger/run.ps1",
       "sourceRepository": "nathanmcnulty/azd-maester-functionapp",
       "sourceCommit": "77d5fc00ad23c34c8c48c0d0e0900590761ad6a2",
-      "sha256": "2285EF664C285275444D0FC6F8B5C8C191F1B7524C5CE87A7EE58C7899E1FED4",
+      "sha256": "D88CB6F67E6CE50F604D731684EE90DC65E53DF8A6FBED42BFA3253F56608E3F",
       "sourceSha256": "2285EF664C285275444D0FC6F8B5C8C191F1B7524C5CE87A7EE58C7899E1FED4",
-      "sourceMatch": true
+      "sourceMatch": false,
+      "legacyReason": "Retained validation logs sanitized entrypoint, payload, and runner stages for hosted execution diagnosis."
     },
     {
       "path": "automation-account/scripts/Run-AzdPreProvision.ps1",
