@@ -73,12 +73,124 @@ function Set-FunctionFlexArchivePermissions {
   }
 }
 
+function Get-FunctionZipCreatorPlatforms {
+  param([IO.Stream]$Stream, $Entries)
+
+  # ZipArchive exposes the attributes but not the central-directory creator OS.
+  # Read that metadata from the same stream, using the single-disk ZIP/ZIP64 footer.
+  $invalid = 'The prepared FC1 ZIP creator metadata could not be verified.'
+  $tail = [byte[]]::new([int][Math]::Min($Stream.Length, 65557))
+  $tailOffset = $Stream.Length - $tail.Length
+  $Stream.Position = $tailOffset
+  $Stream.ReadExactly($tail, 0, $tail.Length)
+  $end = $tail.Length - 22
+  while ($end -ge 0 -and (
+      $tail[$end] -ne 0x50 -or $tail[$end + 1] -ne 0x4b -or
+      $tail[$end + 2] -ne 0x05 -or $tail[$end + 3] -ne 0x06 -or
+      $end + 22 + $tail[$end + 20] + ([int]$tail[$end + 21] -shl 8) -ne $tail.Length)) {
+    $end--
+  }
+  if ($end -lt 0) { throw $invalid }
+
+  $footerOffset = $tailOffset + $end
+  $reader = [IO.BinaryReader]::new($Stream, [Text.Encoding]::UTF8, $true)
+  try {
+    $Stream.Position = $footerOffset + 4
+    if ($reader.ReadUInt32() -ne 0) { throw $invalid }
+    $onDisk = $reader.ReadUInt16()
+    $total = $reader.ReadUInt16()
+    $size = [uint64]$reader.ReadUInt32()
+    $offset = [uint64]$reader.ReadUInt32()
+    if ($size -eq [uint32]::MaxValue -or $offset -eq [uint32]::MaxValue -or $total -ne $Entries.Count) {
+      if ($footerOffset -lt 20) { throw $invalid }
+      $Stream.Position = $footerOffset - 20
+      if ($reader.ReadUInt32() -ne 0x07064b50 -or $reader.ReadUInt32() -ne 0) { throw $invalid }
+      $zip64Offset = $reader.ReadUInt64()
+      if ($reader.ReadUInt32() -ne 1 -or $footerOffset -lt 76 -or $zip64Offset -gt ($footerOffset - 76)) {
+        throw $invalid
+      }
+      $Stream.Position = [long]$zip64Offset
+      if ($reader.ReadUInt32() -ne 0x06064b50) { throw $invalid }
+      $Stream.Position += 12 # Record size and version fields.
+      if ($reader.ReadUInt64() -ne 0) { throw $invalid }
+      $onDisk = $reader.ReadUInt64()
+      $total = $reader.ReadUInt64()
+      $size = $reader.ReadUInt64()
+      $offset = $reader.ReadUInt64()
+      $footerOffset = [long]$zip64Offset
+    }
+    if ($onDisk -ne $total -or $total -ne $Entries.Count -or $offset -gt $footerOffset -or
+        $size -gt ($footerOffset - $offset)) {
+      throw $invalid
+    }
+
+    $directoryEnd = [long]($offset + $size)
+    $Stream.Position = [long]$offset
+    $platforms = [byte[]]::new($Entries.Count)
+    for ($index = 0; $index -lt $Entries.Count; $index++) {
+      if ($directoryEnd - $Stream.Position -lt 46 -or $reader.ReadUInt32() -ne 0x02014b50) { throw $invalid }
+      $platforms[$index] = $reader.ReadUInt16() -shr 8
+      $Stream.Position += 22
+      $variableBytes = [int]$reader.ReadUInt16() + [int]$reader.ReadUInt16() + [int]$reader.ReadUInt16()
+      $Stream.Position += 4
+      if ($reader.ReadInt32() -ne $Entries[$index].ExternalAttributes -or
+          $directoryEnd - $Stream.Position -lt (4 + $variableBytes)) {
+        throw $invalid
+      }
+      $Stream.Position += 4 + $variableBytes
+    }
+    return ,$platforms
+  } finally {
+    $reader.Dispose()
+  }
+}
+
+function Assert-PreparedFunctionFlexArchivePermissions {
+  param([Parameter(Mandatory)][string]$Path)
+
+  $read = [int][IO.UnixFileMode]'GroupRead,OtherRead'
+  $traverse = [int][IO.UnixFileMode]'GroupExecute,OtherExecute'
+  $stream = [IO.File]::OpenRead($Path)
+  try {
+    $archive = [IO.Compression.ZipArchive]::new($stream, [IO.Compression.ZipArchiveMode]::Read, $true)
+    try {
+      $entries = $archive.Entries
+      $platforms = $null
+      for ($index = 0; $index -lt $entries.Count; $index++) {
+        $entry = $entries[$index]
+        $attributes = $entry.ExternalAttributes
+        $mode = ($attributes -shr 16) -band 0xffff
+        if ($mode -eq 0) {
+          if ($null -eq $platforms) { $platforms = Get-FunctionZipCreatorPlatforms -Stream $stream -Entries $entries }
+          # DOS, NTFS and VFAT can omit the mode. A zero Unix mode is explicit and unreadable.
+          if ($platforms[$index] -in 0, 10, 14) { continue }
+        }
+        $isDirectory = $entry.FullName.EndsWith('/') -or ($attributes -band 0x10) -or ($mode -band 0xf000) -eq 0x4000
+        $required = $read
+        if ($isDirectory -or ($mode -band [int][IO.UnixFileMode]::UserExecute)) {
+          $required = $required -bor $traverse
+        }
+        if (($mode -band $required) -ne $required) {
+          throw 'The prepared FC1 ZIP contains an entry without portable access permissions. Rebuild the archive and review the new plan.'
+        }
+      }
+    } finally {
+      $archive.Dispose()
+    }
+  } finally {
+    $stream.Dispose()
+  }
+}
+
 $projectRoot = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
 $temporaryRoot = (Resolve-Path -LiteralPath $env:TEMP -ErrorAction Stop).ProviderPath
 if ($PreparedPackagePath) {
   $package = Get-Item -LiteralPath $PreparedPackagePath -ErrorAction Stop
   if ($package.PSIsContainer -or $package.Extension -ine '.zip') { throw 'The prepared package must be an existing ZIP file.' }
   $zipPath = $package.FullName
+  if ($Plan -eq 'FC1' -and -not $Apply) {
+    Assert-PreparedFunctionFlexArchivePermissions -Path $zipPath
+  }
 } else {
   $srcPath = Join-Path -Path $projectRoot -ChildPath 'src'
 
@@ -213,6 +325,14 @@ $submissionPath = Join-Path $submissionDirectory 'approved.zip'
 [IO.File]::Copy($zipPath, $submissionPath, $false)
 if ((Get-FileHash -LiteralPath $submissionPath -Algorithm SHA256).Hash -ine $zipHash) {
   throw "The prepared package changed during staging. Inspect the staged copy at '$submissionPath'."
+}
+if ($Plan -eq 'FC1') {
+  try {
+    Assert-PreparedFunctionFlexArchivePermissions -Path $submissionPath
+  } catch {
+    [IO.Directory]::Delete($submissionDirectory, $true)
+    throw
+  }
 }
 $zipPath = $submissionPath
 
