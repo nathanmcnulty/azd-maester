@@ -122,7 +122,7 @@ The generated setup summary in `outputs/<env>-setup-summary.md` includes tracked
 - Default plan: FC1 (Flex Consumption) — serverless, pay-per-execution, 30-minute timeout. Alternatively set `FUNCTION_APP_PLAN` to `B1` (App Service Basic). Both supported plans use a 30-minute function timeout.
 - Every hosting plan bundles exact SHA-256 verified modules from `runtime-packages.lock.json`; managed dependencies are disabled. The Functions host uses the constrained 4.32.0 extension bundle from Microsoft's CDN.
 - On-demand validation triggers `MaesterValidationTrigger` with a new request ID and requires a matching private `validation/<request ID>.json` completion receipt. Missing, failed, or timed-out executions fail validation.
-- Runner script: `src/MaesterTimerTrigger/run.ps1`
+- Runner script: `src/MaesterTimerTrigger/Invoke-MaesterRun.ps1`
 - Outputs:
   - `archive/maester-report-<timestamp>.html.gz`
   - `latest/latest.html`

@@ -1,7 +1,7 @@
 Describe 'Legacy <Name> runner result boundary' -ForEach @(
   @{ Name = 'Automation'; RunnerPath = 'automation-account/scripts/Invoke-MaesterAutomationRunbook.ps1'; Invocation = 'Write-Output'; StrictAssessment = $true }
   @{ Name = 'Container Job'; RunnerPath = 'container-app-job/scripts/Invoke-MaesterContainerJob.ps1'; Invocation = 'Write-Output'; StrictAssessment = $true }
-  @{ Name = 'Function App'; RunnerPath = 'function-app/src/MaesterTimerTrigger/run.ps1'; Invocation = 'Write-Step'; StrictAssessment = $true }
+  @{ Name = 'Function App'; RunnerPath = 'function-app/src/MaesterTimerTrigger/Invoke-MaesterRun.ps1'; Invocation = 'Write-Step'; StrictAssessment = $true }
 ) {
   AfterAll {
     foreach ($name in 'RUNNER_TEST_TEMP_ROOT', 'RUNNER_TEST_MODE', 'RUNNER_TEST_STORAGE', 'RUNNER_TEST_FAIL_UPLOAD') {

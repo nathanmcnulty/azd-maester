@@ -356,6 +356,14 @@
     {
       "path": "function-app/src/MaesterTimerTrigger/run.ps1",
       "sourceRepository": "nathanmcnulty/azd-maester-functionapp",
+      "sourceCommit": "77d5fc00ad23c34c8c48c0d0e0900590761ad6a2",
+      "sha256": "C40E28CB6C7BACD345CA68513B12BB8C57949F8CAF2D3078A7F196B93AFABA2E",
+      "sourceSha256": "C40E28CB6C7BACD345CA68513B12BB8C57949F8CAF2D3078A7F196B93AFABA2E",
+      "sourceMatch": true
+    },
+    {
+      "path": "function-app/src/MaesterTimerTrigger/Invoke-MaesterRun.ps1",
+      "sourceRepository": "nathanmcnulty/azd-maester-functionapp",
       "sourceCommit": "a3f9bc84c9b7551d34734d2a632aa5ea14d19fe2",
       "sha256": "BF4052714419B8897C7F9DBCFDBBA18E08CDCD7D746B4BDEA8C067CEA24B192B",
       "sourceSha256": "8085F231AFD7C4792473BBAF38B3A375ACDF724549ADBDB57F181271C5D87A50",
@@ -367,7 +375,8 @@
         "sha256": "ED735A3893E19641EDEFAA44D89CD4D3BC601CA7BB1C7CEEAEEEB609CBF5D70D",
         "sourceMatch": false,
         "reason": "Retained pre-2.3 provenance; replaced by exact reviewed Function runtime copy."
-      }
+      },
+      "sourcePath": "src/MaesterTimerTrigger/run.ps1"
     },
     {
       "path": "function-app/src/MaesterValidationTrigger/function.json",
@@ -380,11 +389,10 @@
     {
       "path": "function-app/src/MaesterValidationTrigger/run.ps1",
       "sourceRepository": "nathanmcnulty/azd-maester-functionapp",
-      "sourceCommit": "60fb5c3bdf29af26d207cad936323b71948743d8",
-      "sha256": "52DA28D8D57D646592FEE3875D326057F7AEA5A92B28121B299ACB13666633ED",
-      "sourceSha256": "80F7956ED2B3F0B53664E77FC15D8C49DF3DC5DC027C77989760CB350EED2A1C",
-      "sourceMatch": false,
-      "legacyReason": "Maintained copy requires PowerShell 7.6."
+      "sourceCommit": "77d5fc00ad23c34c8c48c0d0e0900590761ad6a2",
+      "sha256": "2285EF664C285275444D0FC6F8B5C8C191F1B7524C5CE87A7EE58C7899E1FED4",
+      "sourceSha256": "2285EF664C285275444D0FC6F8B5C8C191F1B7524C5CE87A7EE58C7899E1FED4",
+      "sourceMatch": true
     },
     {
       "path": "automation-account/scripts/Run-AzdPreProvision.ps1",
