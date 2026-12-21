@@ -51,6 +51,9 @@ function Invoke-WebRequest {
   }
   catch [IO.IOException] {
     if (-not [IO.File]::Exists($file)) { throw }
+    if ($Mode -ceq 'BlobExists') { return @{StatusCode=409;Headers=@{'x-ms-error-code'='BlobAlreadyExists'}} }
+    if ($Mode -ceq 'OtherConflict') { return @{StatusCode=409;Headers=@{'x-ms-error-code'='LeaseAlreadyPresent'}} }
+    if ($Mode -ceq 'WrongStatus') { return @{StatusCode=412;Headers=@{'x-ms-error-code'='BlobAlreadyExists'}} }
     return @{StatusCode=412;Headers=@{'x-ms-error-code'='ConditionNotMet'}}
   }
   if ($Mode -eq 'LostClaimReply') { throw [TimeoutException]::new('Claim accepted, response lost.') }

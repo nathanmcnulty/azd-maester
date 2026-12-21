@@ -257,12 +257,15 @@ function Invoke-MaesterMailOnce {
     Write-Warning 'Mail dispatch claim response is unknown. Send withheld.'
     return 'ClaimUnverified'
   }
-  if ([int]$claim.StatusCode -eq 412 -and [string]@($claim.Headers['x-ms-error-code'])[0] -ceq 'ConditionNotMet') {
+  $claimStatus = [int]$claim.StatusCode
+  $claimError = [string]@($claim.Headers['x-ms-error-code'])[0]
+  if (($claimStatus -eq 412 -and $claimError -ceq 'ConditionNotMet') -or
+      ($claimStatus -eq 409 -and $claimError -ceq 'BlobAlreadyExists')) {
     Write-Warning 'Mail dispatch was already claimed for this execution. Delivery remains unverified.'
     return 'AlreadyClaimed'
   }
-  if ([int]$claim.StatusCode -ne 201) {
-    Write-Warning "Mail dispatch claim failed with HTTP $([int]$claim.StatusCode). Send withheld."
+  if ($claimStatus -ne 201) {
+    Write-Warning "Mail dispatch claim failed with HTTP $claimStatus. Send withheld."
     return 'ClaimUnverified'
   }
 

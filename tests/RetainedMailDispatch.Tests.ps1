@@ -32,6 +32,9 @@ Describe 'Retained mail dispatch on <Lane>/<Trigger>' -ForEach @(
         $backend = (New-Item -ItemType Directory (Join-Path $TestDrive 'replay')).FullName
         Invoke-Worker $backend LostSendReply | Should -BeExactly 'MAIL_STATE=DispatchUncertain'
         Invoke-Worker $backend Healthy | Should -BeExactly 'MAIL_STATE=AlreadyClaimed'
+        Invoke-Worker $backend BlobExists | Should -BeExactly 'MAIL_STATE=AlreadyClaimed'
+        Invoke-Worker $backend OtherConflict | Should -BeExactly 'MAIL_STATE=ClaimUnverified'
+        Invoke-Worker $backend WrongStatus | Should -BeExactly 'MAIL_STATE=ClaimUnverified'
         Invoke-Worker $backend Healthy 2 | Should -BeExactly 'MAIL_STATE=UpstreamUnverified'
         @(Get-Content (Join-Path $backend 'dispatches.log')) | Should -Be @('1','2')
         @(Get-ChildItem $backend -Filter '*.json').Count | Should -Be 2
