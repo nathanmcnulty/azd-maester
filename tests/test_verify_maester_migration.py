@@ -1,0 +1,73 @@
+"""Regression coverage for the reviewed SWA vendor inventory."""
+
+import hashlib
+import importlib.util
+import json
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+SOURCE = Path(__file__).resolve().parents[1] / "scripts" / "verify_maester_migration.py"
+SPEC = importlib.util.spec_from_file_location("verify_maester_migration", SOURCE)
+VERIFIER = importlib.util.module_from_spec(SPEC)
+SPEC.loader.exec_module(VERIFIER)
+
+
+class VendorInventoryTests(unittest.TestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.root = Path(temp.name)
+        self.vendor = self.root / "vendor"
+        (self.vendor / "api").mkdir(parents=True)
+        self.expected = self.vendor / "api" / "index.cjs"
+        self.expected.write_bytes(b"locked source\n")
+        self.manifest = self.root / "lock.json"
+        self.manifest.write_text(json.dumps({
+            "repository": VERIFIER.SWA_REPOSITORY,
+            "revision": VERIFIER.SWA_REVISION,
+            "files": {"api/index.cjs": hashlib.sha256(self.expected.read_bytes()).hexdigest()},
+        }))
+        self.git_blobs = patch.object(VERIFIER, "git", side_effect=[
+            b"reviewed-tree\n", b"README.md\napi/index.cjs\n", b"locked source\n",
+        ])
+        self.git_blobs.start()
+        self.addCleanup(self.git_blobs.stop)
+
+    def verify(self, **kwargs):
+        VERIFIER.verify_swa(self.root, self.root, "lock.json", "revision", "vendor", **kwargs)
+
+    def test_exact_vendor_paths_are_accepted(self):
+        self.verify()
+
+    def test_extra_file_is_rejected_even_when_its_bytes_match(self):
+        (self.vendor / "api" / "undeclared.cjs").write_bytes(self.expected.read_bytes())
+        with self.assertRaisesRegex(ValueError, r"extra: api/undeclared.cjs"):
+            self.verify()
+
+    def test_missing_file_is_rejected(self):
+        self.expected.unlink()
+        with self.assertRaisesRegex(ValueError, r"missing: api/index.cjs"):
+            self.verify()
+
+    def test_documented_consumer_readme_is_accepted(self):
+        (self.vendor / "README.md").write_text("Local packaging notes\n")
+        self.verify(consumer_files={"README.md"})
+
+    def test_undocumented_readme_is_rejected(self):
+        (self.vendor / "README.md").write_text("Unlisted file\n")
+        with self.assertRaisesRegex(ValueError, r"extra: README.md"):
+            self.verify()
+
+    def test_same_bytes_through_symlink_are_rejected(self):
+        target = self.root / "foreign.cjs"
+        target.write_bytes(self.expected.read_bytes())
+        self.expected.unlink()
+        self.expected.symlink_to(target)
+        with self.assertRaisesRegex(ValueError, r"symlink: api/index.cjs"):
+            self.verify()
+
+
+if __name__ == "__main__":
+    unittest.main()
