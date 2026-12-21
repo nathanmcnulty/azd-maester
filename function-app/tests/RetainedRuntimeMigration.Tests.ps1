@@ -4,6 +4,63 @@ BeforeAll {
     $lock = Get-Content (Join-Path $root 'runtime-packages.lock.json') -Raw | ConvertFrom-Json
     $runner = Get-Content (Join-Path $root 'src/MaesterTimerTrigger/Invoke-MaesterRun.ps1') -Raw
 }
+
+Describe 'Validation receipt with worker-supplied invocation identity' {
+    BeforeAll {
+        $fixture = (New-Item -ItemType Directory -Path (Join-Path $TestDrive 'worker-identity')).FullName
+        foreach ($trigger in 'MaesterTimerTrigger', 'MaesterValidationTrigger') {
+            Copy-Item -LiteralPath (Join-Path $root "src/$trigger") -Destination (Join-Path $fixture $trigger) -Recurse
+        }
+        $entrypoint = Join-Path $fixture 'MaesterValidationTrigger/run.ps1'
+    }
+
+    It 'uses the actual worker invocation ID in a Failed receipt for <Transport>' -ForEach @(
+        @{ Transport = 'manual invocation without sys metadata'; IncludeSys = $false }
+        @{ Transport = 'queue invocation with a distinct sys random GUID'; IncludeSys = $true }
+    ) {
+        $requestId = [guid]::NewGuid().ToString('D')
+        $invocationId = [guid]::NewGuid().ToString('D')
+        $metadata = @{ FunctionName = 'MaesterValidationTrigger'; InvocationId = $invocationId }
+        if ($IncludeSys) {
+            $metadata.sys = @{ MethodName = 'MaesterValidationTrigger'; RandGuid = [guid]::NewGuid().ToString('D') }
+        }
+        $capturedReceiptPath = Join-Path $TestDrive "$requestId.json"
+        function Get-AzAccessToken {
+            param([string]$ResourceUrl, [switch]$AsSecureString)
+            if ($ResourceUrl -cne 'https://storage.azure.com/' -or -not $AsSecureString) { throw 'Unexpected fixture token request.' }
+            @{ Token = ConvertTo-SecureString 'offline' -AsPlainText -Force }
+        }
+        function Invoke-RestMethod {
+            [CmdletBinding()]
+            param([string]$Method, [uri]$Uri, $Headers, [string]$InFile, [string]$ContentType)
+            if ($Method -cne 'Put' -or $Uri.AbsoluteUri -cne "https://offlinefixture.blob.core.windows.net/validation/$requestId.json" -or
+                $Headers.Authorization -cne 'Bearer offline' -or $ContentType -cne 'application/json') {
+                throw 'Unexpected fixture network request.'
+            }
+            Copy-Item -LiteralPath $InFile -Destination $capturedReceiptPath
+        }
+        $originalStorage = $env:STORAGE_ACCOUNT_NAME
+        try {
+            $env:STORAGE_ACCOUNT_NAME = 'offlinefixture'
+            { & $entrypoint $requestId $metadata } | Should -Throw '*Required locked module*'
+        }
+        finally { $env:STORAGE_ACCOUNT_NAME = $originalStorage }
+        $receipt = Get-Content -LiteralPath $capturedReceiptPath -Raw | ConvertFrom-Json
+        $receipt.validationId | Should -BeExactly $requestId
+        $receipt.invocationId | Should -BeExactly $invocationId
+        $receipt.status | Should -BeExactly 'Failed'
+    }
+
+    It 'rejects <Case> before the assessment runner imports dependencies' -ForEach @(
+        @{ Case = 'missing worker metadata'; Metadata = $null }
+        @{ Case = 'sys-only metadata'; Metadata = @{ sys = @{ MethodName = 'MaesterValidationTrigger'; RandGuid = '11111111-1111-4111-8111-111111111111' } } }
+        @{ Case = 'the scheduled function name'; Metadata = @{ FunctionName = 'MaesterTimerTrigger'; InvocationId = '11111111-1111-4111-8111-111111111111' } }
+        @{ Case = 'an array invocation ID'; Metadata = @{ FunctionName = 'MaesterValidationTrigger'; InvocationId = @('11111111-1111-4111-8111-111111111111') } }
+        @{ Case = 'an empty invocation ID'; Metadata = @{ FunctionName = 'MaesterValidationTrigger'; InvocationId = '00000000-0000-0000-0000-000000000000' } }
+    ) {
+        { & $entrypoint ([guid]::NewGuid().ToString('D')) $Metadata } | Should -Throw '*Validation invocation metadata is missing or invalid*'
+    }
+}
 Describe 'Retained Function 2.3 runtime integration' {
     It 'pins exactly the reviewed Maester package and hash' {
         $entries = @($lock.packages | Where-Object name -eq 'Maester')

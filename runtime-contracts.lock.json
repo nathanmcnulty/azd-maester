@@ -365,10 +365,10 @@
       "path": "function-app/src/MaesterTimerTrigger/Invoke-MaesterRun.ps1",
       "sourceRepository": "nathanmcnulty/azd-maester-functionapp",
       "sourceCommit": "a3f9bc84c9b7551d34734d2a632aa5ea14d19fe2",
-      "sha256": "BF4052714419B8897C7F9DBCFDBBA18E08CDCD7D746B4BDEA8C067CEA24B192B",
+      "sha256": "C0A929164BA3B8740B641669885231A822AFF406497C74C76DEB4AFC4A349C3E",
       "sourceSha256": "8085F231AFD7C4792473BBAF38B3A375ACDF724549ADBDB57F181271C5D87A50",
       "sourceMatch": false,
-      "legacyReason": "The retained Function timer rejects emitted Maester invocation errors before report upload.",
+      "legacyReason": "The retained Function rejects emitted assessment errors and correlates receipts with the worker-provided invocation ID.",
       "previousSource": {
         "sourceCommit": "60fb5c3bdf29af26d207cad936323b71948743d8",
         "sourceSha256": "167B0F527AECA4631CE41533DFECE8D0677D9C1E710B75D7521147AC921E25F2",

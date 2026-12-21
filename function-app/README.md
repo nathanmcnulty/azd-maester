@@ -137,7 +137,7 @@ The generated setup summary in `outputs/<env>-setup-summary.md` includes tracked
 
 ### Validation timeouts
 
-An HTTP 202 from the Functions admin endpoint only acknowledges the request. Check the private completion receipt and the host logs for the same invocation window. The validation trigger emits these stages without logging the supplied payload or trigger metadata.
+An HTTP 202 from the Functions admin endpoint only acknowledges the request. Check the private completion receipt and the host logs for the same invocation window. The receipt records the worker's invocation ID. The validation trigger emits these stages without logging the supplied payload or trigger metadata.
 
 | Last stage | Where to investigate |
 | --- | --- |
