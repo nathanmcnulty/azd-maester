@@ -8,5 +8,5 @@ if (-not [guid]::TryParse($ValidationRequest, [ref]$parsed) -or $parsed -eq [gui
   throw 'Validation trigger requires a nonempty GUID request ID.'
 }
 
-& (Join-Path $PSScriptRoot '../MaesterTimerTrigger/run.ps1') `
+& (Join-Path $PSScriptRoot '../MaesterTimerTrigger/Invoke-MaesterRun.ps1') `
   -Timer @{ IsPastDue = $false } -TriggerMetadata $TriggerMetadata -ValidationId $parsed.ToString('D')

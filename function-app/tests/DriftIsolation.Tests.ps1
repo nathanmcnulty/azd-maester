@@ -1,6 +1,6 @@
 #Requires -Version 7.6
 BeforeAll {
-    $script:runner = Get-Content (Join-Path $PSScriptRoot '../src/MaesterTimerTrigger/run.ps1') -Raw
+    $script:runner = Get-Content (Join-Path $PSScriptRoot '../src/MaesterTimerTrigger/Invoke-MaesterRun.ps1') -Raw
     $start = $script:runner.IndexOf('Write-Step "Running Invoke-Maester')
     $end = $script:runner.IndexOf("Write-Step 'Invoke-Maester execution completed'", $start)
     if ($start -lt 0 -or $end -lt $start) { throw 'Production invocation block was not found.' }

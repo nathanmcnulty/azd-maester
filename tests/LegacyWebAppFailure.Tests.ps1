@@ -1,7 +1,7 @@
 Describe 'Legacy <Name> Web App report publication' -ForEach @(
   @{ Name = 'Automation'; RunnerPath = 'automation-account/scripts/Invoke-MaesterAutomationRunbook.ps1' }
   @{ Name = 'Container Job'; RunnerPath = 'container-app-job/scripts/Invoke-MaesterContainerJob.ps1' }
-  @{ Name = 'Function App'; RunnerPath = 'function-app/src/MaesterTimerTrigger/run.ps1' }
+  @{ Name = 'Function App'; RunnerPath = 'function-app/src/MaesterTimerTrigger/Invoke-MaesterRun.ps1' }
 ) {
   AfterAll {
     foreach ($name in 'RUNNER_TEST_WEBAPP_MARKER', 'RUNNER_TEST_WEBAPP_FAIL', 'RUNNER_TEST_WEBAPP_SOURCE') {
