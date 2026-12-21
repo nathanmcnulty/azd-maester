@@ -105,8 +105,9 @@ assessment.html binding, core-test execution and classified failures. A genuine
 policy finding is accepted; invalid/incomplete execution is rejected before
 report storage publication. Drift is excluded before discovery and inherited
 MAESTER_FOLDER_DRIFT is cleared only during invocation and restored in finally.
-The existing Azure Files publication now includes the required gate module for
-both cached-image and no-ACR paths. Only Maester changes in the package lock.
+The assessment slice originally paired the gate module with both Azure Files
+paths. Current consent setup leaves runtime publication disabled while the
+deployment hold is active. Only Maester changed in the assessment package lock.
 
 The provisioning hold was documented in `0a9b71b`, enforced in
 `Run-AzdPreProvision.ps1` in `2dfb379`, then moved ahead of nested
