@@ -173,10 +173,11 @@
       "path": "azure-devops/scripts/Invoke-MaesterAzureDevOpsRun.ps1",
       "sourceRepository": "nathanmcnulty/azd-maester-azuredevops",
       "sourceCommit": "ad904219e256e34fc5a809e6f337923f15670da2",
-      "sha256": "3F489BFDE6478122F57BE2FF4E45C64C4EED964B8478FA9D95DF1810E9CC5425",
+      "sha256": "8997201B1FE95AA68D7485B2F1EB47BE411B1833849A8AAA968D7F8FC2ADE0B7",
       "sourceSha256": "3F489BFDE6478122F57BE2FF4E45C64C4EED964B8478FA9D95DF1810E9CC5425",
-      "sourceMatch": true,
-      "previousMaintainedSha256": "31F88D0EDFC7D07BE77A081A768B3098D8BE6AFD7ACC82C0E29B9F7DBA4EDBEF"
+      "sourceMatch": false,
+      "previousMaintainedSha256": "31F88D0EDFC7D07BE77A081A768B3098D8BE6AFD7ACC82C0E29B9F7DBA4EDBEF",
+      "legacyReason": "Rejects Maester errors emitted across the retained invocation boundary before accepting report evidence."
     },
     {
       "path": "azure-devops/scripts/Maester.AssessmentEvidence.psm1",
@@ -198,9 +199,10 @@
       "path": "azure-devops/scripts/Maester.DriftRun.psm1",
       "sourceRepository": "nathanmcnulty/azd-maester-azuredevops",
       "sourceCommit": "ad904219e256e34fc5a809e6f337923f15670da2",
-      "sha256": "467B3246B4124CAC3C5D2110B097C53FDCF72DF1C702B62B27301C2ABF946A86",
+      "sha256": "BF7439DD1A7FFBDDBE10AFE842E1A847EDE8D9AFC54B5063D84CABF48A3AD104",
       "sourceSha256": "467B3246B4124CAC3C5D2110B097C53FDCF72DF1C702B62B27301C2ABF946A86",
-      "sourceMatch": true
+      "sourceMatch": false,
+      "legacyReason": "Rejects Maester errors emitted across the retained invocation boundary before accepting report evidence."
     },
     {
       "path": "azure-devops/scripts/Maester-AdoBootstrap.psm1",
