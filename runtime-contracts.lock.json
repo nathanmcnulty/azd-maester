@@ -43,7 +43,7 @@
       "path": "automation-account/scripts/Setup-PostDeploy.ps1",
       "sourceRepository": "nathanmcnulty/azd-maester-azureautomation",
       "sourceCommit": "0385b7973435a75922f9ad93b7ac8e053092d2a2",
-      "sha256": "DE1885862ED2E2B0319C267C0F20931EAC024629DD2DC62A9124E82076F22F51",
+      "sha256": "B5056B04F8CA7EF1497E59B91158D94684D81072692F75921427ADA3C074E333",
       "sourceSha256": "7FF0713904C4BFA5108D3314FAA63B289ED000764C5BEF4F5A3109569391B716",
       "sourceMatch": false,
       "legacyReason": "Retains catalog deployment and owned schedule bindings, verifies selected consent actors, and reviews runbook publication separately against exact bytes and live state. Existing association approval binds exact GET properties separately from the List parameter projection.",

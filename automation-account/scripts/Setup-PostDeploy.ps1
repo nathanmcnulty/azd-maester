@@ -419,7 +419,7 @@ function Read-RetainedWeeklySchedule {
 $jobScheduleUri = "$expectedAutomationAccountId/jobSchedules/$($jobScheduleId)?api-version=2023-11-01"
 
 function Read-RetainedJobSchedulePropertiesSha256 {
-  param($Account, $ListedJobSchedule)
+  param($Account, $ListedJobSchedule, [switch]$RequireEmptyCloudAssociation)
 
   $exact = Invoke-RestMethod -Method GET -Uri "https://management.azure.com$jobScheduleUri" -Headers $armHeaders
   if ($exact -is [array] -or ($exact -isnot [pscustomobject] -and $exact -isnot [System.Collections.IDictionary])) {
@@ -432,6 +432,16 @@ function Read-RetainedJobSchedulePropertiesSha256 {
   }
   Assert-MaesterOwnershipReceiptTarget -ExpectedAccountId $expectedAutomationAccountId -ExpectedPrincipalId $principalId `
     -ExpectedJobScheduleId $jobScheduleId -Account $Account -JobSchedule $exact
+  if ($RequireEmptyCloudAssociation) {
+    $properties = [pscustomobject]$exact.properties
+    $parameters = $properties.PSObject.Properties['parameters']
+    $worker = $properties.PSObject.Properties['runOn']
+    if (-not $parameters -or
+        ($null -ne $parameters.Value -and (ConvertTo-MaesterCanonicalJson $parameters.Value) -cne '{}') -or
+        ($worker -and $null -ne $worker.Value -and ($worker.Value -isnot [string] -or $worker.Value -cne ''))) {
+      throw 'The fresh Automation association must have empty parameters and use the cloud worker.'
+    }
+  }
   $exactProperties = ConvertTo-MaesterJobSchedulePropertiesJson $exact.properties
   if ($null -ne $ListedJobSchedule) {
     $listed = [pscustomobject]$ListedJobSchedule.properties
@@ -568,7 +578,7 @@ $liveAccount = $finalAutomationState.Account
 if (-not $existingAutomationResources) {
   $jobScheduleBody = @{ properties = @{ schedule = @{ name = 'maester-weekly-sunday' }; runbook = @{ name = $runbookName } } } | ConvertTo-Json -Depth 5
   Invoke-RestMethod -Method PUT -Uri "https://management.azure.com$jobScheduleUri" -Headers $armHeaders -Body $jobScheduleBody -ContentType 'application/json' | Out-Null
-  $null = Read-RetainedJobSchedulePropertiesSha256 -Account $liveAccount
+  $null = Read-RetainedJobSchedulePropertiesSha256 -Account $liveAccount -RequireEmptyCloudAssociation
 }
 elseif ((Read-RetainedJobSchedulePropertiesSha256 -Account $liveAccount -ListedJobSchedule $finalAutomationState.Resources.JobSchedule) -cne $originalAssociationPropertiesSha256) {
   throw 'The existing Automation association properties changed during postdeployment.'
