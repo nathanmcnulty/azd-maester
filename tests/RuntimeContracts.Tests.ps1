@@ -69,3 +69,26 @@ Describe 'Retained shared setup components' {
     }
   }
 }
+
+Describe 'Retained locked read helper parity' {
+  It 'keeps the four deployment copies of the discovery and entitlement checks identical' {
+    $paths = @(
+      'automation-account/scripts/Invoke-MaesterAutomationRunbook.ps1'
+      'azure-devops/scripts/Maester.AssessmentEvidence.psm1'
+      'container-app-job/scripts/Maester.AssessmentEvidence.psm1'
+      'function-app/src/Maester.AssessmentEvidence.psm1'
+    )
+    foreach ($name in 'Assert-Maester230EntitlementReads','Repair-Maester230MdiDiscovery','New-Maester230AssessmentSuite') {
+      $reference = $null
+      foreach ($path in $paths) {
+        $ast = [Management.Automation.Language.Parser]::ParseFile((Join-Path $repoRoot $path), [ref]$null, [ref]$null)
+        $helper = $ast.Find({ param($node)
+          $node -is [Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -ceq $name
+        }, $true)
+        $helper | Should -Not -BeNullOrEmpty -Because $path
+        if ($null -eq $reference) { $reference = $helper.Extent.Text }
+        else { $helper.Extent.Text | Should -BeExactly $reference -Because $path }
+      }
+    }
+  }
+}
