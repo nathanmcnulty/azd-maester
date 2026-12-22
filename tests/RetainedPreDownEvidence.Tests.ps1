@@ -1,0 +1,216 @@
+BeforeAll {
+  $bin = (New-Item -ItemType Directory -Path (Join-Path $TestDrive 'bin')).FullName
+  $stub = Join-Path $bin 'az-stub.ps1'
+  $harness = Join-Path $TestDrive 'predown-harness.ps1'
+  Set-Content -LiteralPath $stub -Value @'
+param([string]$Tool)
+$sub = '11111111-1111-4111-8111-111111111111'
+$prefix = "/subscriptions/$sub/providers/Microsoft.Authorization/roleAssignments/"
+$failed = $prefix + '22222222-2222-4222-8222-222222222222'
+$other = $prefix + '33333333-3333-4333-8333-333333333333'
+$base = $prefix + '55555555-5555-4555-8555-555555555555'
+$command = $args -join ' '
+if ($Tool -eq 'azd' -and $command -ceq 'env get-values --output json') {
+  if ($env:TEST_PREDOWN_MODE -eq 'skip') { exit 8 }
+  $values = @{
+    AZURE_SUBSCRIPTION_ID = $sub
+    AZURE_RESOURCE_GROUP = 'rg-test'
+  }
+  $values.AZURE_ROLE_ASSIGNMENT_IDS = ConvertTo-Json -InputObject @($failed, $other) -Compress
+  if ($env:TEST_PREDOWN_HOST -ceq 'azure-devops') {
+    $values.AZDO_BASE_ROLE_ASSIGNMENT_IDS = ConvertTo-Json -InputObject @($base) -Compress
+  }
+  if ($env:TEST_PREDOWN_MODE -ceq 'teams') {
+    $values.TEAMS_READER_ROLE_ASSIGNMENT_IDS = '["directory-test"]'
+  }
+  if ($env:TEST_PREDOWN_MODE -ceq 'exchange') {
+    $values.EXO_APPROLE_ASSIGNMENT_IDS = '["exchange-test"]'
+    $principalKey = switch ($env:TEST_PREDOWN_HOST) {
+      'automation-account' { 'AUTOMATION_MI_PRINCIPAL_ID' }
+      'container-app-job' { 'CONTAINER_JOB_MI_PRINCIPAL_ID' }
+      'function-app' { 'FUNCTION_APP_MI_PRINCIPAL_ID' }
+      'azure-devops' { 'AZDO_WORKLOAD_SERVICE_PRINCIPAL_OBJECT_ID' }
+    }
+    $values[$principalKey] = '44444444-4444-4444-8444-444444444444'
+  }
+  $values | ConvertTo-Json -Compress
+  exit 0
+}
+Add-Content -LiteralPath $env:TEST_PREDOWN_TRACE -Value "$Tool $command"
+if ($Tool -eq 'az') {
+  if ($command -ceq "account get-access-token --subscription $sub --resource https://management.azure.com/ --output none") { exit 0 }
+  if ($command -ceq "role assignment delete --ids $base --subscription $sub") {
+    if ($env:TEST_PREDOWN_MODE -ceq 'base') { exit 1 }
+    exit 0
+  }
+  if ($command -ceq "role assignment delete --ids $failed --subscription $sub") {
+    if ($env:TEST_PREDOWN_MODE -eq 'partial') { exit 1 }
+    exit 0
+  }
+  if ($command -ceq "role assignment delete --ids $other --subscription $sub") { exit 0 }
+  if ($command -ceq "resource list --resource-group rg-test --resource-type Microsoft.Web/sites --query [].name -o tsv --subscription $sub") {
+    if ($env:TEST_PREDOWN_MODE -eq 'application-list') { exit 1 }
+    exit 0
+  }
+  if ($command -ceq "account get-access-token --subscription $sub --resource https://graph.microsoft.com/ --query accessToken -o tsv") {
+    'offline-graph-token'
+    exit 0
+  }
+  if ($command -ceq "account get-access-token --subscription $sub --resource https://management.azure.com/ --query accessToken -o tsv") {
+    'offline-token'
+    exit 0
+  }
+}
+exit 9
+'@
+  Set-Content -LiteralPath $harness -Value @'
+param([string]$Hook)
+$env:PSModulePath = Join-Path $PSHOME 'Modules'
+function global:Invoke-RestMethod {
+  param($Method, $Uri, $Headers)
+  Add-Content -LiteralPath $env:TEST_PREDOWN_TRACE -Value "$Method $Uri"
+  if ($Method -ceq 'DELETE' -and $Headers.Authorization -ceq 'Bearer offline-graph-token') {
+    if ($Uri -ceq 'https://graph.microsoft.com/v1.0/roleManagement/directory/roleAssignments/directory-test') {
+      throw [Net.Http.HttpRequestException]::new('Offline denial', $null, [Net.HttpStatusCode]::Forbidden)
+    }
+    if ($Uri -ceq 'https://graph.microsoft.com/v1.0/servicePrincipals/44444444-4444-4444-8444-444444444444/appRoleAssignments/exchange-test') {
+      throw [Net.Http.HttpRequestException]::new('Offline missing response', $null, [Net.HttpStatusCode]::NotFound)
+    }
+  }
+  $locks = 'https://management.azure.com/subscriptions/11111111-1111-4111-8111-111111111111/resourceGroups/rg-test/providers/Microsoft.Authorization/locks?api-version=2016-09-01'
+  if ($Method -cne 'GET' -or $Uri -cne $locks -or $Headers.Authorization -cne 'Bearer offline-token') {
+    throw 'Unexpected mock REST request.'
+  }
+  @{ value = @() }
+}
+try {
+  & $Hook 3>&1 | ForEach-Object {
+    if ($_ -is [Management.Automation.WarningRecord]) { "WARNING: $($_.Message)" }
+  }
+}
+catch {
+  [Console]::Error.WriteLine($_.Exception.Message)
+  exit 1
+}
+exit 0
+'@
+  foreach ($tool in 'azd', 'az') {
+    if ($IsWindows) {
+      $launcher = Join-Path $bin "$tool.cmd"
+      Set-Content -LiteralPath $launcher -Encoding ascii -Value @"
+@echo off
+"$PSHOME\pwsh.exe" -NoLogo -NoProfile -NonInteractive -File "$stub" $tool %*
+exit /b %ERRORLEVEL%
+"@
+    }
+    else {
+      $launcher = Join-Path $bin $tool
+      $quotedPwsh = "'" + (Join-Path $PSHOME 'pwsh').Replace("'", "'\''") + "'"
+      $quotedStub = "'" + $stub.Replace("'", "'\''") + "'"
+      Set-Content -LiteralPath $launcher -Value ('#!/bin/sh' + "`n" + 'exec ' + $quotedPwsh + ' -NoLogo -NoProfile -NonInteractive -File ' + $quotedStub + ' ' + $tool + ' "$@"')
+      & chmod +x $launcher
+    }
+  }
+}
+
+Describe 'Retained registered predown callers' {
+  BeforeDiscovery {
+    $cases = foreach ($solution in 'automation-account', 'container-app-job', 'function-app', 'azure-devops') {
+      foreach ($mode in 'skip', 'partial', 'success', 'application-list', 'teams', 'exchange') {
+        @{ Solution = $solution; Mode = $mode }
+      }
+    }
+    $cases += @{ Solution = 'azure-devops'; Mode = 'base' }
+  }
+
+  It 'reports <Mode> and preserves exact cleanup attempts in <Solution>' -ForEach $cases {
+    $repo = Split-Path $PSScriptRoot -Parent
+    $solutionRoot = Join-Path $repo $Solution
+    $config = Get-Content -LiteralPath (Join-Path $solutionRoot 'azure.yaml') -Raw
+    $hook = [regex]::Match($config, '(?m)^  predown:\r?\n    shell: pwsh\r?\n    run: (\./[^\r\n]+)\r?\n    interactive: true\r?\n    continueOnError: false')
+    $hook.Success | Should -BeTrue
+    $entrypoint = Join-Path $solutionRoot $hook.Groups[1].Value
+    $trace = Join-Path $TestDrive "$Solution-$Mode.trace"
+    $overrides = @{
+      PATH = "$bin$([IO.Path]::PathSeparator)$env:PATH"
+      TEST_PREDOWN_MODE = $Mode
+      TEST_PREDOWN_HOST = $Solution
+      TEST_PREDOWN_TRACE = $trace
+    }
+    $previous = @{}
+    foreach ($name in $overrides.Keys) {
+      $previous[$name] = [Environment]::GetEnvironmentVariable($name, 'Process')
+      [Environment]::SetEnvironmentVariable($name, $overrides[$name], 'Process')
+    }
+    try {
+      $exe = Join-Path $PSHOME $(if ($IsWindows) { 'pwsh.exe' } else { 'pwsh' })
+      $output = & $exe -NoProfile -NonInteractive -File $harness -Hook $entrypoint 2>&1
+      $exit = $LASTEXITCODE
+    }
+    finally {
+      foreach ($name in $previous.Keys) {
+        [Environment]::SetEnvironmentVariable($name, $previous[$name], 'Process')
+      }
+    }
+    $warnings = @($output | Where-Object { $_ -like 'WARNING:*' })
+    $isAdo = $Solution -ceq 'azure-devops'
+    if ($Mode -ceq 'skip') {
+      $warnings.Count | Should -Be 1
+      $warnings[0] | Should -Match '^WARNING: Could not load azd environment values during (Azure DevOps )?predown cleanup. Skipping.'
+      $exit | Should -Be 0
+      Test-Path -LiteralPath $trace | Should -BeFalse
+      return
+    }
+
+    $sub = '11111111-1111-4111-8111-111111111111'
+    $prefix = "/subscriptions/$sub/providers/Microsoft.Authorization/roleAssignments/"
+    $first = $prefix + '22222222-2222-4222-8222-222222222222'
+    $second = $prefix + '33333333-3333-4333-8333-333333333333'
+    $base = $prefix + '55555555-5555-4555-8555-555555555555'
+    $graphToken = "az account get-access-token --subscription $sub --resource https://graph.microsoft.com/ --query accessToken -o tsv"
+    $lockReads = @(
+      "az account get-access-token --subscription $sub --resource https://management.azure.com/ --query accessToken -o tsv"
+      "GET https://management.azure.com/subscriptions/$sub/resourceGroups/rg-test/providers/Microsoft.Authorization/locks?api-version=2016-09-01"
+    )
+    $expectedCalls = @(
+      if ($isAdo) {
+        "az account get-access-token --subscription $sub --resource https://management.azure.com/ --output none"
+        $lockReads
+      }
+      if ($Mode -ceq 'teams') {
+        $graphToken
+        'DELETE https://graph.microsoft.com/v1.0/roleManagement/directory/roleAssignments/directory-test'
+      }
+      "az role assignment delete --ids $first --subscription $sub"
+      "az role assignment delete --ids $second --subscription $sub"
+      if ($isAdo) { "az role assignment delete --ids $base --subscription $sub" }
+      if ($Mode -ceq 'exchange') {
+        $graphToken
+        'DELETE https://graph.microsoft.com/v1.0/servicePrincipals/44444444-4444-4444-8444-444444444444/appRoleAssignments/exchange-test'
+      }
+      "az resource list --resource-group rg-test --resource-type Microsoft.Web/sites --query [].name -o tsv --subscription $sub"
+      if (-not $isAdo) { $lockReads }
+    )
+    (Get-Content -LiteralPath $trace) -join "`n" | Should -BeExactly ($expectedCalls -join "`n")
+    $expectedWarning = switch ($Mode) {
+      'partial' { "WARNING: Failed to remove Azure RBAC role assignment id '$first'." }
+      'base' { "WARNING: Failed to remove base role assignment id '$base'." }
+      'teams' { "WARNING: Failed to remove Teams Reader role assignment id 'directory-test'." }
+      'exchange' { "WARNING: Failed to remove Exchange appRoleAssignment id 'exchange-test'." }
+    }
+    if ($expectedWarning) {
+      $warnings | Should -Contain $expectedWarning
+      $exit | Should -Be 1
+      ($output -join "`n") | Should -Match 'role assignment deletion was unconfirmed'
+    }
+    else {
+      if ($Mode -ceq 'application-list') {
+        $warnings.Count | Should -Be 1
+        $warnings[0] | Should -Match 'Unable to list Web Apps'
+      }
+      else { $warnings.Count | Should -Be 0 }
+      $exit | Should -Be 0
+      ($output -join "`n") | Should -Not -Match 'role assignment deletion was unconfirmed'
+    }
+  }
+}
