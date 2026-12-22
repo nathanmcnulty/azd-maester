@@ -67,7 +67,8 @@ and preprovision guards, and the reviewed custom-package tests in Container,
 Function and Azure DevOps. Drift fixtures include the Container offline staging
 command and the Function validation entrypoint. Each named Pester file must
 execute a passing case. The Function package link, ZIP portability, submission failure and
-validation receipt suites also run. The Container drift isolation fixture
+validation receipt suites also run. On Linux, only the two named Windows batch
+launcher cases may be skipped. The Container drift isolation fixture
 extracts the runner block below its module import. The verifier preloads the
 same assessment-evidence module from the pinned checkout before running it.
 

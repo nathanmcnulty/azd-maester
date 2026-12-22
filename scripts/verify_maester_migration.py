@@ -89,12 +89,16 @@ def verify_swa(reference, checkout, manifest, revision_field, vendor, *,
     print(f"{manifest}: {len(workload_files)} workload files match Reference {SWA_REVISION}", flush=True)
 
 
-def run_pester(checkout, suites, *, test_directory="tests", load_module=None):
+def run_pester(checkout, suites, *, test_directory="tests", load_module=None, windows_only=()):
     paths = [str(checkout / test_directory / f"{suite}.Tests.ps1") for suite in suites]
     for path in paths:
         if not Path(path).is_file():
             raise ValueError(f"Missing required Pester fixture: {path}")
     literals = ", ".join("'" + path.replace("'", "''") + "'" for path in paths)
+    platform_cases = ", ".join(
+        "'" + f"{checkout / test_directory / (suite + '.Tests.ps1')}|{name}".replace("'", "''") + "'"
+        for suite, name in windows_only
+    )
     prelude = ""
     if load_module:
         module_path = str(checkout / load_module).replace("'", "''")
@@ -105,7 +109,14 @@ def run_pester(checkout, suites, *, test_directory="tests", load_module=None):
         "$c.Run.PassThru=$true; $result=Invoke-Pester -Configuration $c; "
         "if ($result.Result -ne 'Passed' -or $result.PassedCount -eq 0 -or "
         "$result.FailedCount -or $result.FailedBlocksCount -or $result.FailedContainersCount -or "
-        "$result.SkippedCount -or $result.NotRunCount -or $result.InconclusiveCount) { exit 1 }; "
+        "$result.NotRunCount -or $result.InconclusiveCount) { exit 1 }; "
+        f"$expectedSkips=@(if (-not $IsWindows) {{ @({platform_cases}) }}); "
+        "$actualSkips=@($result.Tests | Where-Object Result -eq 'Skipped' | ForEach-Object "
+        "{ $_.ScriptBlock.File + '|' + $_.ExpandedName }); "
+        "if ($result.SkippedCount -ne $expectedSkips.Count -or "
+        "($expectedSkips.Count -and (Compare-Object @($expectedSkips | Sort-Object) @($actualSkips | Sort-Object) -CaseSensitive))) "
+        "{ throw 'Unexpected skipped tests in migration fixtures.' }; "
+
         "foreach ($path in $paths) { "
         "if (-not ($result.Containers | Where-Object { $_.Item.FullName -ceq $path -and $_.PassedCount -gt 0 })) "
         "{ throw \"No passing tests in required fixture: $path\" } }"
@@ -173,7 +184,11 @@ def main():
         print(f"{name}: verifying reviewed fixtures at {REVISIONS[name]}", flush=True)
         # The Container drift fixture extracts a runner block below this import.
         module = "scripts/Maester.AssessmentEvidence.psm1" if name == "container" else None
-        run_pester(checkouts[name], suites, load_module=module)
+        windows_only = (
+            ("PackageFailure", "rejects shell expansion before a Windows batch launcher runs"),
+            ("PackageFailure", "rejects parentheses before a Windows batch launcher runs"),
+        ) if name == "function" else ()
+        run_pester(checkouts[name], suites, load_module=module, windows_only=windows_only)
     run_pester(checkouts["container"], ("ViewerAuth", "ViewerHostStage", "ViewerPrivateFoundation",
                                        "ViewerRunner", "ViewerStageReceipt"), test_directory="viewer/tests")
     subprocess.run(["node", "--test", "tests/SwaPublisher.test.cjs", "tests/SwaPublisherLifecycle.test.cjs"],
