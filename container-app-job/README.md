@@ -85,6 +85,15 @@ Defaults:
 
 ### Cleanup details
 
+Select the target as the default azd environment in this solution directory.
+Keep that selection and its values stable during `azd down`, since the pinned
+legacy helper reads the environment again. The hook refuses legacy cleanup
+before making provider calls when the selected environment has a canonical
+managed ownership receipt, its sidecars, a setup journal, or managed ownership
+outputs. Preserve those records for the reviewed ownership workflow. Keep
+the canonical predecessor with its selected environment when exporting a
+separate receipt-migration candidate.
+
 `azd down` runs `scripts/Run-AzdPreDown.ps1`, which performs best-effort cleanup for tenant/scope-level assignments created by advanced options, including:
 
 - Teams directory role assignments (`Teams Reader`) created by this environment

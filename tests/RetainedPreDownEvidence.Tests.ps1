@@ -10,9 +10,12 @@ $failed = $prefix + '22222222-2222-4222-8222-222222222222'
 $other = $prefix + '33333333-3333-4333-8333-333333333333'
 $base = $prefix + '55555555-5555-4555-8555-555555555555'
 $command = $args -join ' '
-if ($Tool -eq 'azd' -and $command -ceq 'env get-values --output json') {
+if ($Tool -eq 'azd' -and ($command -ceq 'env get-values --output json' -or
+    ($args[0..4] -join ' ') -ceq 'env get-values --output json --cwd')) {
+  if ($args.Count -gt 4 -and $args[5] -cne $env:TEST_PREDOWN_PROJECT) { exit 10 }
   if ($env:TEST_PREDOWN_MODE -eq 'skip') { exit 8 }
   $values = @{
+    AZURE_ENV_NAME = if ($env:TEST_PREDOWN_MODE -ceq 'wrong-default') { 'other' } else { 'selected' }
     AZURE_SUBSCRIPTION_ID = $sub
     AZURE_RESOURCE_GROUP = 'rg-test'
   }
@@ -37,6 +40,9 @@ if ($Tool -eq 'azd' -and $command -ceq 'env get-values --output json') {
     }
     $values[$principalKey] = '44444444-4444-4444-8444-444444444444'
   }
+  if ($env:TEST_PREDOWN_MODE -ceq 'managed-output') {
+    $values.MAESTER_OWNED_LOCK_IDS = '[]'
+  }
   $values | ConvertTo-Json -Compress
   exit 0
 }
@@ -52,6 +58,7 @@ if ($Tool -eq 'az') {
     exit 0
   }
   if ($command -ceq "role assignment delete --ids $other --subscription $sub") { exit 0 }
+  if ($command -ceq "lock delete --ids /subscriptions/$sub/resourceGroups/rg-test/providers/Microsoft.Authorization/locks/fixture --subscription $sub") { exit 0 }
   if ($command -ceq "resource list --resource-group rg-test --resource-type Microsoft.Web/sites --query [].name -o tsv --subscription $sub") {
     if ($env:TEST_PREDOWN_MODE -eq 'application-list') { exit 1 }
     exit 0
@@ -70,6 +77,7 @@ exit 9
   Set-Content -LiteralPath $harness -Value @'
 param([string]$Hook)
 $env:PSModulePath = Join-Path $PSHOME 'Modules'
+function global:Start-Sleep { param($Seconds) }
 function global:Invoke-RestMethod {
   param($Method, $Uri, $Headers)
   Add-Content -LiteralPath $env:TEST_PREDOWN_TRACE -Value "$Method $Uri"
@@ -89,6 +97,10 @@ function global:Invoke-RestMethod {
   $locks = 'https://management.azure.com/subscriptions/11111111-1111-4111-8111-111111111111/resourceGroups/rg-test/providers/Microsoft.Authorization/locks?api-version=2016-09-01'
   if ($Method -cne 'GET' -or $Uri -cne $locks -or $Headers.Authorization -cne 'Bearer offline-token') {
     throw 'Unexpected mock REST request.'
+  }
+  if ($env:TEST_PREDOWN_MODE -cin 'managed-receipt', 'managed-sidecar', 'managed-journal', 'managed-candidate',
+      'managed-output', 'ambient-output', 'wrong-default', 'missing-request', 'linked-selection', 'other-receipt') {
+    return @{ value = @(@{ id = ([uri]$Uri).AbsolutePath + '/fixture' }) }
   }
   @{ value = @() }
 }
@@ -124,6 +136,48 @@ exit /b %ERRORLEVEL%
     param([string]$Solution, [string]$Mode)
     $repo = Split-Path $PSScriptRoot -Parent
     $solutionRoot = Join-Path $repo $Solution
+    $isolated = Join-Path $TestDrive "$Solution-$Mode"
+    $null = New-Item -ItemType Directory -Path $isolated
+    Copy-Item -LiteralPath (Join-Path $solutionRoot 'scripts') -Destination $isolated -Recurse
+    Copy-Item -LiteralPath (Join-Path $solutionRoot 'azure.yaml') -Destination $isolated
+    $solutionRoot = $isolated
+    $azdRoot = Join-Path $solutionRoot '.azure'
+    $other = (New-Item -ItemType Directory -Path (Join-Path $azdRoot 'other') -Force).FullName
+    $selected = Join-Path $azdRoot 'selected'
+    if ($Mode -ceq 'linked-selection') {
+      $null = New-Item -ItemType SymbolicLink -Path $selected -Target $other
+    } else {
+      $null = New-Item -ItemType Directory -Path $selected
+    }
+    $artifact = switch ($Mode) {
+      'managed-receipt' { Join-Path $selected 'maester-infrastructure-ownership.json' }
+      'managed-sidecar' { Join-Path $selected 'maester-infrastructure-ownership.json.create-observation' }
+      'managed-journal' { Join-Path $selected 'maester-setup-ownership.json.lock' }
+      'managed-candidate' { Join-Path $selected 'maester-infrastructure-ownership.candidate.json' }
+      'other-receipt' { Join-Path $other 'maester-infrastructure-ownership.json' }
+    }
+    $before = if ($artifact) {
+      if ($Mode -ceq 'managed-receipt') {
+        $group = '/subscriptions/11111111-1111-4111-8111-111111111111/resourceGroups/rg-test'
+        $ownedLock = "$group/providers/Microsoft.Authorization/locks/fixture"
+        @{
+          schemaVersion = 1
+          binding = @{
+            environmentName = 'selected'; solutionName = 'container-app-job'
+            tenantId = '77777777-7777-4777-8777-777777777777'
+            subscriptionId = '11111111-1111-4111-8111-111111111111'; resourceGroupId = $group
+          }
+          state = 'Ready'; ownershipId = '66666666-6666-4666-8666-666666666666'
+          sourceHash = 'a' * 64; preexistenceStatus = 404; createStatus = 201
+          createdAt = '2026-12-22T12:00:00.0000000+00:00'
+          resourceIds = @($ownedLock); lockIds = @($ownedLock)
+          lockStates = @{ $ownedLock = 'Present' }; externalSetupStarted = $true
+        } | ConvertTo-Json -Depth 6 | Set-Content -LiteralPath $artifact
+      } else {
+        Set-Content -LiteralPath $artifact 'offline ownership evidence'
+      }
+      (Get-FileHash -LiteralPath $artifact).Hash
+    }
     $config = Get-Content -LiteralPath (Join-Path $solutionRoot 'azure.yaml') -Raw
     $hook = [regex]::Match($config, '(?m)^  predown:\r?\n    shell: pwsh\r?\n    run: (\./[^\r\n]+)\r?\n    interactive: true\r?\n    continueOnError: false')
     $hook.Success | Should -BeTrue
@@ -131,6 +185,11 @@ exit /b %ERRORLEVEL%
     $trace = Join-Path $TestDrive "$Solution-$Mode.trace"
     $overrides = @{
       PATH = "$bin$([IO.Path]::PathSeparator)$env:PATH"
+      AZURE_ENV_NAME = if ($Mode -cne 'missing-request') { 'selected' }
+      MAESTER_INFRASTRUCTURE_OWNERSHIP_ID = if ($Mode -ceq 'ambient-output') { '66666666-6666-4666-8666-666666666666' }
+      MAESTER_OWNED_RESOURCE_IDS = $null
+      MAESTER_OWNED_LOCK_IDS = $null
+      TEST_PREDOWN_PROJECT = $solutionRoot
       TEST_PREDOWN_MODE = $Mode
       TEST_PREDOWN_HOST = $Solution
       TEST_PREDOWN_TRACE = $trace
@@ -150,6 +209,7 @@ exit /b %ERRORLEVEL%
         [Environment]::SetEnvironmentVariable($name, $previous[$name], 'Process')
       }
     }
+    if ($artifact) { (Get-FileHash -LiteralPath $artifact).Hash | Should -BeExactly $before }
     [pscustomobject]@{ Output=$output; ExitCode=$exit; Trace=$trace }
   }
 }
@@ -172,6 +232,12 @@ Describe 'Retained registered predown callers' {
     $warnings = @($output | Where-Object { $_ -like 'WARNING:*' })
     $isAdo = $Solution -ceq 'azure-devops'
     if ($Mode -ceq 'skip') {
+      if ($Solution -ceq 'container-app-job') {
+        $exit | Should -Be 1
+        ($output -join "`n") | Should -Match 'currently selected azd environment could not be verified'
+        Test-Path -LiteralPath $trace | Should -BeFalse
+        return
+      }
       $warnings.Count | Should -Be 1
       $warnings[0] | Should -Match '^WARNING: Could not load azd environment values during (Azure DevOps )?predown cleanup. Skipping.'
       $exit | Should -Be 0
@@ -252,4 +318,33 @@ Describe 'Retained registered predown callers' {
       Should -BeExactly $exchange
   }
 
+}
+
+Describe 'Retained Container managed ownership boundary' {
+  It 'blocks <_> before any provider call in the selected environment' -ForEach @(
+    'managed-receipt', 'managed-sidecar', 'managed-journal', 'managed-candidate', 'managed-output', 'ambient-output'
+  ) {
+    $result = Invoke-RetainedPreDownFixture -Solution 'container-app-job' -Mode $_
+    $result.ExitCode | Should -Be 1
+    ($result.Output -join "`n") | Should -Match 'Managed Maester ownership evidence'
+    Test-Path -LiteralPath $result.Trace | Should -BeFalse
+  }
+
+  It 'refuses <Mode> before any provider call' -ForEach @(
+    @{ Mode = 'wrong-default'; Diagnostic = 'currently selected azd environment does not match' }
+    @{ Mode = 'missing-request'; Diagnostic = 'explicit selected azd environment' }
+    @{ Mode = 'linked-selection'; Diagnostic = 'Cannot verify the local azd ownership directory' }
+  ) {
+    $result = Invoke-RetainedPreDownFixture -Solution 'container-app-job' -Mode $Mode
+    $result.ExitCode | Should -Be 1
+    ($result.Output -join "`n") | Should -Match $Diagnostic
+    Test-Path -LiteralPath $result.Trace | Should -BeFalse
+  }
+
+  It 'preserves exact legacy cleanup when only a different environment holds a managed receipt' {
+    $result = Invoke-RetainedPreDownFixture -Solution 'container-app-job' -Mode 'other-receipt'
+    $result.ExitCode | Should -Be 0
+    @(Get-Content -LiteralPath $result.Trace | Where-Object { $_ -like 'az lock delete *' }) |
+      Should -BeExactly @('az lock delete --ids /subscriptions/11111111-1111-4111-8111-111111111111/resourceGroups/rg-test/providers/Microsoft.Authorization/locks/fixture --subscription 11111111-1111-4111-8111-111111111111')
+  }
 }
