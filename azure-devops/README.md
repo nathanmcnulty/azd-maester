@@ -62,6 +62,30 @@ readback of the existing project-wide setting and other individual grants. An
 adopted definition must already have access to the selected repository and
 service connection.
 
+### Empty repository qualification
+
+The retained publication path checks the verified repository's refs before
+creating the approved initial branch through Azure DevOps REST. For a seeded
+repository it requires the approved branch and uses its current commit as the
+parent. The merged source and offline caller tests cover empty and seeded
+publication, scoped access, no-op replay, and acknowledgement-aware teardown.
+[Catalog PR #81](https://github.com/nathanmcnulty/azd-maester/pull/81)
+
+The standalone deployment hooks passed native empty and seeded repository
+publication, pipeline checkout, repeat, and owned cleanup at
+`17e728163430dfc99f24ef6580f813ba09baeff9`. Runs 62 and 63 reached assessment
+and then reported execution errors. This qualifies standalone repository
+behavior. The historical direct-helper test against the catalog used an older
+clone-based implementation. [Standalone #34 native receipt](https://github.com/nathanmcnulty/azd-maester-azuredevops/issues/34#issuecomment-7910190767)
+
+[Catalog #12](https://github.com/nathanmcnulty/azd-maester/issues/12) remains open
+for the retained hooks on an approved target. Qualification needs the
+designated tenant-owned setup client with previously approved delegated
+`Application.ReadWrite.All`, explicit selection of the intended empty repository
+beside another empty repository, provider readback of the exact repository,
+branch, YAML and pipeline checkout, seeded replay, and verified owned rollback
+and cleanup. [Catalog source and native gate](https://github.com/nathanmcnulty/azd-maester/pull/81)
+
 ## Permission lifecycle
 
 - Toggling an option from `Yes` to `No` in a later `azd up` run is additive only and does **not** revoke prior assignments.
@@ -82,7 +106,7 @@ Some environments already have the required Microsoft Graph permissions consente
 
 ### Teardown behavior
 
-The Azure DevOps predown hook uses the pinned Reference 1.0.2 compatibility
+The Azure DevOps predown hook uses the pinned Reference 1.0.3 compatibility
 implementation for definition cleanup. It requires the environment's exact
 creation receipt, project, repository, YAML path, branch, and revision. A
 pipeline from an older setup without that receipt and an adopted definition

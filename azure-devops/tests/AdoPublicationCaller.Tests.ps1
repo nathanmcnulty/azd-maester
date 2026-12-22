@@ -40,6 +40,9 @@ function Invoke-AdoRestMethod {
   $s = $global:AdoPublication
   $status = 200
   $request = if ($Payload) { $Payload | ConvertFrom-Json -AsHashtable }
+  if ($Uri -match '/git/repositories/([^/?]+)' -and $Matches[1] -cne $s.Identity.snapshot.repository.id) {
+    throw 'Unexpected repository request.'
+  }
   if ($Method -ne 'GET') { $s.Writes.Add([pscustomobject]@{ Method=$Method; Uri=$Uri; Body=$request }) }
   $base = $s.Identity.snapshot
   if ($Uri -like '*/refs?*') {
@@ -66,7 +69,8 @@ function Invoke-AdoRestMethod {
     }
     $ref = $request.refUpdates[0]
     $s.Commit = 'a' * 40
-    $body = @{ refUpdates = @(@{ repositoryId=$base.repository.id; name=$ref.name; oldObjectId=$ref.oldObjectId; newObjectId=$s.Commit }) }
+    $ackRepository = if ($s.PushReceiptRepository) { $s.PushReceiptRepository } else { $base.repository.id }
+    $body = @{ refUpdates = @(@{ repositoryId=$ackRepository; name=$ref.name; oldObjectId=$ref.oldObjectId; newObjectId=$s.Commit }) }
   } elseif ($Uri -like '*/_apis/pipelines?*' -and $Method -eq 'POST') {
     $s.Definition = $s.NewDefinition
     $body = @{ id = $s.Definition.id }
@@ -110,7 +114,7 @@ Describe 'Retained postprovision publication caller' {
         endpoint=@{resource=@{id=$endpoint;type='endpoint'};allPipelines=@{authorized=$false};pipelines=@(@{id=31;authorized=$true})}
         repository=@{resource=@{id="$project.$repo";type='repository'};allPipelines=@{authorized=$false};pipelines=@(@{id=31;authorized=$true})}
       }
-      Commit=''; Published=@{}; Definition=$null; ForeignBranch=$false; FailReceipt=''
+      Commit=''; Published=@{}; Definition=$null; ForeignBranch=$false; FailReceipt=''; PushReceiptRepository=''
       NewDefinition=@{id=9;name='pipeline';revision=1;project=@{id=$project};process=@{yamlFilename='/azure-pipelines.yml'};
         repository=@{id=$repo;defaultBranch='refs/heads/main'}}
     }
@@ -153,6 +157,15 @@ Describe 'Retained postprovision publication caller' {
     $s.Writes.Count | Should -Be 0
     $result = & $setup -EnvironmentName fixture -ApplyPublication -ApprovedPublicationPlanHash $plan.planHash
     $result.Publication.Pushed | Should -BeTrue
+    $push = @($s.Writes | Where-Object Uri -like '*/pushes?*')
+    $push.Count | Should -Be 1
+    $push[0].Uri | Should -BeExactly "https://dev.azure.com/org/$project/_apis/git/repositories/$repo/pushes?api-version=7.1"
+    $push[0].Body.refUpdates[0].oldObjectId | Should -BeExactly ('0' * 40)
+    $push[0].Body.refUpdates[0].name | Should -BeExactly 'refs/heads/main'
+    $s.Published.ContainsKey('/azure-pipelines.yml') | Should -BeTrue
+    $definition = @($s.Writes | Where-Object Uri -CEQ "https://dev.azure.com/org/$project/_apis/pipelines?api-version=7.1")
+    $definition.Count | Should -Be 1
+    $definition[0].Body.configuration.repository.id | Should -BeExactly $repo
     @($s.Writes | Where-Object Method -eq 'PATCH').Count | Should -Be 2
     foreach ($inventory in $s.Permissions.Values) {
       $inventory.allPipelines.authorized | Should -BeFalse
@@ -167,6 +180,18 @@ Describe 'Retained postprovision publication caller' {
     $s.Writes.Count | Should -Be 0
     $s.Values.AZDO_PIPELINE_CREATED | Should -BeExactly 'true'
   }
+  It 'stops before pipeline creation or grants if the push acknowledges a different repository' {
+    $s = $global:AdoPublication
+    $s.PushReceiptRepository = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb'
+    $plan = & $setup -EnvironmentName fixture -PublishPipeline
+    { & $setup -EnvironmentName fixture -ApplyPublication -ApprovedPublicationPlanHash $plan.planHash } |
+      Should -Throw '*did not verify the exact repository and ref update*'
+    $s.Writes.Count | Should -Be 1
+    $s.Writes[0].Uri | Should -Match '/pushes\?'
+    $s.Definition | Should -BeNullOrEmpty
+    $s.ReceiptWrites.Count | Should -Be 0
+  }
+
   It 'leaves a new definition unclaimed if saving its creation receipt fails' {
     $s = $global:AdoPublication
     $s.FailReceipt = 'AZDO_PIPELINE_REVISION'
