@@ -892,8 +892,16 @@ try {
   $reportPrivacyBefore = if ($includeReportSettingsWriteBool) { Get-MaesterReportPrivacyState -ErrorAction Stop } else { $null }
   Write-Host 'Running Maester tests...'
   # Pipelines must stay non-interactive; never allow device-code/browser auth prompts.
+  $assessmentSuite = $null
+  $assessmentGraphErrors = @()
   $previousDriftRoot = [Environment]::GetEnvironmentVariable('MAESTER_FOLDER_DRIFT', 'Process')
   try {
+    $assessmentSuite = New-Maester230AssessmentSuite -TestsPath $testsRoot
+    if ($assessmentSuite) {
+      $testsRoot = $assessmentSuite.TestsPath
+      $maesterInvokeParameters.Path = $testsRoot
+      $maesterInvokeParameters.PesterConfiguration.Run.ExcludePath = @((Join-Path $testsRoot 'Maester/Drift/MT1060Drift.tests.ps1'))
+    }
     if ($EnableApprovedDrift) {
       [Environment]::SetEnvironmentVariable('MAESTER_FOLDER_DRIFT', $approvedDriftReceipt.StageRoot, 'Process')
       $approvedDriftRunResult = Invoke-MaesterApprovedDrift `
@@ -907,7 +915,10 @@ try {
     else {
       [Environment]::SetEnvironmentVariable('MAESTER_FOLDER_DRIFT', [System.Management.Automation.Language.NullString]::Value, 'Process')
       # Some upstream diagnostics explicitly continue even when this runner uses Stop.
-      $maesterOutput = @(Select-MaesterAssessmentInvocationOutput -Output @(Invoke-Maester @maesterInvokeParameters -Verbose 2>&1 4>&1))
+      $maesterOutput = @(Select-MaesterAssessmentInvocationOutput -Output @(Invoke-Maester @maesterInvokeParameters -ErrorVariable assessmentGraphErrors -Verbose 2>&1 4>&1))
+      if ($assessmentGraphErrors) {
+        Assert-Maester230EntitlementReads -TestsPath $testsRoot -MaesterModuleBase $moduleRoot -InvocationErrors $assessmentGraphErrors
+      }
       if (@($maesterOutput | Where-Object { $_ -is [Management.Automation.ErrorRecord] }).Count -gt 0) {
         throw 'assessment.invocationErrors'
       }
@@ -925,10 +936,14 @@ try {
   finally {
     $restoreDriftRoot = if ($null -eq $previousDriftRoot) { [System.Management.Automation.Language.NullString]::Value } else { $previousDriftRoot }
     [Environment]::SetEnvironmentVariable('MAESTER_FOLDER_DRIFT', $restoreDriftRoot, 'Process')
-    if ($includeReportSettingsWriteBool) {
-      # Upstream restoration is best effort. No success/finding evidence is
-      # allowed unless a fresh read verifies the prior tenant privacy setting.
-      Assert-MaesterReportPrivacyRestored -Expected $reportPrivacyBefore -ErrorAction Stop
+    try {
+      if ($includeReportSettingsWriteBool) {
+        # Upstream restoration is best effort. No success/finding evidence is
+        # allowed unless a fresh read verifies the prior tenant privacy setting.
+        Assert-MaesterReportPrivacyRestored -Expected $reportPrivacyBefore -ErrorAction Stop
+      }
+    } finally {
+      if ($assessmentSuite) { Remove-Item -LiteralPath $assessmentSuite.Root -Recurse -Force -ErrorAction Stop }
     }
   }
   Write-Host 'Maester execution completed.'

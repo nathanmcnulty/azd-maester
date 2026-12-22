@@ -551,13 +551,21 @@ $maesterInvokeParameters = @{
 }
 
 Write-Output "Running Invoke-Maester from test path '$testsPath'"
+$assessmentSuite = $null
+$assessmentGraphErrors = @()
 $previousDriftRoot = [Environment]::GetEnvironmentVariable('MAESTER_FOLDER_DRIFT', 'Process')
 $previousErrorActionPreference = $ErrorActionPreference
 try {
+  $assessmentSuite = New-Maester230AssessmentSuite -TestsPath $testsPath
+  if ($assessmentSuite) {
+    $testsPath = $assessmentSuite.TestsPath
+    $maesterInvokeParameters.Path = $testsPath
+    $maesterInvokeParameters.PesterConfiguration.Run.ExcludePath = @((Join-Path $testsPath 'Maester/Drift/MT1060Drift.tests.ps1'))
+  }
   [Environment]::SetEnvironmentVariable('MAESTER_FOLDER_DRIFT', [System.Management.Automation.Language.NullString]::Value, 'Process')
   $ErrorActionPreference = 'Continue'
-  # Capture emitted errors. ErrorVariable also includes errors handled inside Maester and Pester.
-  $invocationOutput = @(Invoke-Maester @maesterInvokeParameters 2>&1)
+  # Keep stream errors separate from caught entitlement reads.
+  $invocationOutput = @(Invoke-Maester @maesterInvokeParameters -ErrorVariable assessmentGraphErrors 2>&1)
   $invocationErrors = @($invocationOutput | Where-Object { $_ -is [Management.Automation.ErrorRecord] })
   $maesterOutput = @($invocationOutput | Where-Object { $_ -isnot [Management.Automation.ErrorRecord] })
 }
@@ -568,6 +576,10 @@ finally {
   $ErrorActionPreference = $previousErrorActionPreference
   $restoreDriftRoot = if ($null -eq $previousDriftRoot) { [System.Management.Automation.Language.NullString]::Value } else { $previousDriftRoot }
   [Environment]::SetEnvironmentVariable('MAESTER_FOLDER_DRIFT', $restoreDriftRoot, 'Process')
+  if ($assessmentSuite) { Remove-Item -LiteralPath $assessmentSuite.Root -Recurse -Force -ErrorAction Stop }
+}
+if ($assessmentGraphErrors) {
+  Assert-Maester230EntitlementReads -TestsPath $testsPath -MaesterModuleBase $maesterModule.ModuleBase -InvocationErrors $assessmentGraphErrors
 }
 if ($invocationErrors.Count -gt 0) { throw 'assessment.invocationErrors' }
 Write-Output 'Invoke-Maester execution completed.'

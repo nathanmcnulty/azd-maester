@@ -2,6 +2,7 @@
 
 BeforeAll {
     Import-Module (Join-Path $PSScriptRoot '../scripts/Maester.DriftRun.psm1') -Force
+    Import-Module (Join-Path $PSScriptRoot '../scripts/Maester.AssessmentEvidence.psm1') -Force
     $script:suite = Join-Path $TestDrive 'MT1060Drift.tests.ps1'
     'synthetic suite path' | Set-Content -LiteralPath $script:suite
 
@@ -184,7 +185,7 @@ Describe 'Approved drift run boundary' {
             $EnableApprovedDrift=$true
             $approvedDriftReceipt=[pscustomobject]@{StageRoot='approved-private-root'}
             $approvedDriftRun=[pscustomobject]@{Root='owned-run';OutputParent='owned-output'}
-            $testsPath='locked-tests'; $maesterInvokeParameters=@{}
+            $testsRoot=$TestDrive; $maesterInvokeParameters=@{}
             $global:approvedInvocationFails = $fails
             if ($fails) { { & $script:invokeBlock } | Should -Throw '*drift.runFailed*' }
             else { & $script:invokeBlock | Out-Null }

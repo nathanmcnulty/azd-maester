@@ -1,12 +1,21 @@
 BeforeAll {
     $runner = Get-Content (Join-Path $PSScriptRoot '../scripts/Invoke-MaesterAutomationRunbook.ps1') -Raw
-    $start = $runner.IndexOf('$previousDriftRoot =')
+    $ast = [Management.Automation.Language.Parser]::ParseInput($runner, [ref]$null, [ref]$null)
+    foreach ($name in 'New-Maester230AssessmentSuite','Assert-Maester230EntitlementReads') {
+        $definition = $ast.Find({ param($node)
+            $node -is [Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -ceq $name
+        }, $true)
+        . ([scriptblock]::Create($definition.Extent.Text))
+    }
+    $start = $runner.IndexOf('$assessmentSuite = $null')
     $end = $runner.IndexOf('$assessmentEvidence = Get-MaesterAssessmentEvidence', $start)
     if ($start -lt 0 -or $end -le $start) { throw 'Production invocation boundary not found.' }
     $invokeBlock = [scriptblock]::Create($runner.Substring($start, $end - $start))
     function Invoke-Maester {
         [CmdletBinding()]
-        param()
+        param($Path, $PesterConfiguration)
+        $script:observedSuite = $Path
+        $script:observedExclusion = $PesterConfiguration.Run.ExcludePath
         $script:invocations++
         switch ($script:mode) {
             'emitted-error' { Write-Error 'synthetic emitted error' -ErrorAction Continue }
@@ -24,6 +33,8 @@ Describe 'Actual emitted error stream boundary' {
         $script:invocations = 0
         $script:expectedResult = [pscustomobject]@{ Tests = @(); Marker = 'single result instance' }
         $maesterInvokeParameters = @{}
+        $testsPath = $TestDrive
+        $maesterModule = @{ ModuleBase = $TestDrive }
         $savedDrift = [Environment]::GetEnvironmentVariable('MAESTER_FOLDER_DRIFT','Process')
         [Environment]::SetEnvironmentVariable('MAESTER_FOLDER_DRIFT','inherited-fixture','Process')
     }
@@ -40,6 +51,27 @@ Describe 'Actual emitted error stream boundary' {
         $maesterOutput[0] | Should -BeExactly 'incidental output'
         [object]::ReferenceEquals($maesterOutput[1], $script:expectedResult) | Should -BeTrue
     }
+    It 'uses the private suite and removes it after <Mode>' -ForEach @(
+        @{ Mode = 'normal' }
+        @{ Mode = 'emitted-error' }
+    ) {
+        $script:mode = $Mode
+        $privateRoot = New-Item -ItemType Directory -Path (Join-Path $TestDrive 'assessment-stage') -Force
+        $privateSuite = New-Item -ItemType Directory -Path (Join-Path $privateRoot.FullName 'tests') -Force
+        $currentSuite = $testsPath
+        Mock New-Maester230AssessmentSuite {
+            [pscustomobject]@{ Root = $privateRoot.FullName; TestsPath = $privateSuite.FullName }
+        } -ParameterFilter { $TestsPath -ceq $currentSuite }
+        $maesterInvokeParameters.Path = $testsPath
+        $maesterInvokeParameters.PesterConfiguration = New-PesterConfiguration
+        if ($Mode -ceq 'normal') { . $invokeBlock }
+        else { { . $invokeBlock } | Should -Throw '*assessment.invocationErrors*' }
+        $script:observedSuite | Should -BeExactly $privateSuite.FullName
+        $script:observedExclusion.Value | Should -BeExactly @((Join-Path $privateSuite.FullName 'Maester/Drift/MT1060Drift.tests.ps1'))
+        Test-Path -LiteralPath $privateRoot.FullName | Should -BeFalse
+        Test-Path -LiteralPath $currentSuite | Should -BeTrue
+    }
+
     It 'rejects emitted nonterminating error even when valid output follows' {
         $script:mode = 'emitted-error'
         { . $invokeBlock } | Should -Throw '*assessment.invocationErrors*'

@@ -117,4 +117,226 @@ function Get-MaesterAssessmentEvidence {
 }
 
 
-Export-ModuleMember -Function Get-MaesterAssessmentEvidence
+function Assert-Maester230EntitlementReads {
+  [CmdletBinding()]
+  param(
+    [Parameter(Mandatory)][string]$TestsPath,
+    [Parameter(Mandatory)][string]$MaesterModuleBase,
+    [AllowNull()][AllowEmptyCollection()][object[]]$InvocationErrors
+  )
+
+  if (-not $InvocationErrors) { return }
+  $suitePath = [IO.Path]::GetFullPath((Join-Path $TestsPath 'Maester/Entra'))
+  $modulePath = [regex]::Escape((Join-Path $MaesterModuleBase 'Maester.psm1'))
+  $suitePrefix = [regex]::Escape($suitePath + [IO.Path]::DirectorySeparatorChar)
+  $pathOptions = if ($IsWindows) { '(?im)' } else { '(?m)' }
+  $testName = 'Test-MtEntitlementManagement(?:ValidResourceRoles|DeletedGroups|InactivePolicies|OrphanedResources|ValidApprovers)'
+  $wrapperFrame = "$pathOptions^at <ScriptBlock>, $suitePrefix(?<test>$testName)\.Tests\.ps1: line 3\r?$"
+  $requestFrame = "$pathOptions^at (?:Invoke-MtGraphRequestCache|Invoke-MtGraphRequest), ${modulePath}: line \d+\r?$"
+  $pagingFrame = "$pathOptions^at Complete-Result, ${modulePath}: line \d+\r?$"
+  # These exact Maester 2.3.0 lines read a single object the test can report
+  # as missing. A missing collection or continuation is incomplete evidence.
+  $missingObjectLines = @{
+    'Test-MtEntitlementManagementValidResourceRoles' = @(67036, 67115)
+    'Test-MtEntitlementManagementDeletedGroups' = @(65830, 65883, 65890, 65951, 65957)
+    'Test-MtEntitlementManagementValidApprovers' = @(66713, 66767)
+  }
+
+  foreach ($record in $InvocationErrors) {
+    if ($record -isnot [Management.Automation.ErrorRecord] -or $record.ScriptStackTrace -cnotmatch $requestFrame) { continue }
+    $wrapper = [regex]::Match($record.ScriptStackTrace, $wrapperFrame)
+    if (-not $wrapper.Success) { continue }
+    $test = $wrapper.Groups['test'].Value
+    $exception = $record.Exception
+    $status = if ($exception -is [Net.Http.HttpRequestException]) { $exception.StatusCode }
+    if ($null -eq $status -and $exception.GetType().FullName -ceq 'Microsoft.Graph.PowerShell.Authentication.Helpers.HttpResponseException') {
+      $status = $exception.Response?.StatusCode
+    }
+    if ($status -eq [Net.HttpStatusCode]::NotFound -and $missingObjectLines.ContainsKey($test) -and
+        $record.ScriptStackTrace -cnotmatch $pagingFrame -and
+        $record.ScriptStackTrace -cmatch "$pathOptions^at ${test}, ${modulePath}: line (?<line>\d+)\r?$" -and
+        [int]$Matches.line -in $missingObjectLines[$test]) { continue }
+    throw 'assessment.entitlementReadIncomplete'
+  }
+}
+
+function Repair-Maester230MdiDiscovery {
+  param([Parameter(Mandatory)][string]$TestsPath)
+  $ErrorActionPreference = 'Stop'
+  # Patch only the reviewed Maester 2.3.0 test in the invocation-owned copy.
+  $mdi = 'Maester/Defender/Test-MtMdiHealthIssues.Tests.ps1'
+  $original = '06af99bfdced6f7f04528d40100e30da2a098ad249b51a22543ab6abde4fc21d'
+  $effective = 'c3b9fab5910828dc84680c2bd46e7a6262c75848d9e58213d2773437c20dd9b2'
+  $mdiPath = Join-Path $TestsPath $mdi
+  $file = Get-Item -LiteralPath $mdiPath
+  if ($file -isnot [IO.FileInfo] -or $file.LinkType -or $file.Length -gt 1MB) { throw 'assessment.mdiSourceInvalid' }
+  $bytes = [IO.File]::ReadAllBytes($mdiPath)
+  if ([Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($bytes)) -ine $original) {
+    throw 'assessment.mdiSourceUnrecognized'
+  }
+  $encoding = [Text.UTF8Encoding]::new($false)
+  $mdiSource = $encoding.GetString($bytes)
+
+  # Invoke-MtGraphRequest enumerates value, so its output cannot distinguish a
+  # successful empty collection from an absent response. Read the same Graph
+  # resource as HTTP, keeping paging and the populated test body.
+  $mdiDiscovery = @'
+BeforeDiscovery {
+    function Stop-MdiDiscovery([string]$Reason) {
+        Write-Host "custom.mdiDiagnostic reason=$Reason"
+        throw "custom.mdi.$Reason"
+    }
+
+    function Assert-MdiJsonKeys([System.Text.Json.JsonElement]$Element) {
+        if ($Element.ValueKind -eq [System.Text.Json.JsonValueKind]::Object) {
+            $keys = [Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
+            foreach ($property in $Element.EnumerateObject()) {
+                if (-not $keys.Add($property.Name)) { throw 'ambiguousObject' }
+                Assert-MdiJsonKeys $property.Value
+            }
+        } elseif ($Element.ValueKind -eq [System.Text.Json.JsonValueKind]::Array) {
+            foreach ($member in $Element.EnumerateArray()) { Assert-MdiJsonKeys $member }
+        }
+    }
+
+    try {
+        $environment = (Get-MgContext -ErrorAction Stop).Environment
+        if ($environment -isnot [string] -or [string]::IsNullOrWhiteSpace($environment)) { throw 'invalidGraphEnvironment' }
+        $graphEndpoint = (Get-MgEnvironment -Name $environment -ErrorAction Stop).GraphEndpoint
+        $endpoint = $null
+        if ($graphEndpoint -isnot [string] -or -not [uri]::TryCreate($graphEndpoint, [UriKind]::Absolute, [ref]$endpoint) -or
+            $endpoint.Scheme -cne 'https' -or $endpoint.UserInfo -or $endpoint.Query -or
+            $endpoint.Fragment -or $endpoint.AbsolutePath -cne '/') { throw 'invalidGraphEndpoint' }
+        $path = '/beta/security/identities/healthIssues'
+        $uri = [uri]::new($endpoint, $path)
+    } catch {
+        Stop-MdiDiscovery 'graphContext'
+    }
+    $seen = [System.Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
+    $MdiAllHealthIssues = [System.Collections.Generic.List[object]]::new()
+    do {
+        if ($seen.Count -ge 256) { Stop-MdiDiscovery 'pageLimit' }
+        if (-not $seen.Add($uri.AbsoluteUri)) { Stop-MdiDiscovery 'invalidNextLink' }
+        $httpStatus = $null
+        try {
+            $response = Invoke-MgGraphRequest -Method GET -Uri $uri -Headers @{ ConsistencyLevel = 'eventual' } `
+                -OutputType HttpResponseMessage -StatusCodeVariable httpStatus -SkipHttpErrorCheck -Verbose:$false -Debug:$false -ErrorAction Stop
+        } catch [System.Net.Http.HttpRequestException], [System.OperationCanceledException], [System.TimeoutException] {
+            Stop-MdiDiscovery 'transport'
+        } catch {
+            if ($_.CategoryInfo.Category -eq 'AuthenticationError') { Stop-MdiDiscovery 'sdkAuthentication' }
+            Stop-MdiDiscovery 'request'
+        }
+        try {
+            # The SDK can return a string for text/plain even in raw response mode.
+            if ($response -is [System.Net.Http.HttpResponseMessage]) { $httpStatus = [int]$response.StatusCode }
+            $reason = switch ($httpStatus) {
+                200 { $null }
+                401 { 'http401' }
+                403 { 'http403' }
+                404 { 'http404' }
+                429 { 'http429' }
+                { $_ -ge 500 -and $_ -le 599 } { 'http5xx' }
+                $null { 'missingResponse' }
+                default { 'httpUnexpected' }
+            }
+            if ($reason) { Stop-MdiDiscovery $reason }
+            if ($response -isnot [System.Net.Http.HttpResponseMessage]) { Stop-MdiDiscovery 'invalidResponseType' }
+            try { $body = $response.Content.ReadAsStringAsync().GetAwaiter().GetResult() }
+            catch { Stop-MdiDiscovery 'responseRead' }
+            $document = $null
+            try {
+                $document = [System.Text.Json.JsonDocument]::Parse($body)
+                Assert-MdiJsonKeys $document.RootElement
+                $page = ConvertFrom-Json -InputObject $body -AsHashtable -NoEnumerate -ErrorAction Stop
+            } catch { Stop-MdiDiscovery 'invalidJson' }
+            finally { if ($document) { $document.Dispose() } }
+        } finally {
+            if ($response -is [System.Net.Http.HttpResponseMessage]) { $response.Dispose() }
+        }
+        if ($page -isnot [System.Collections.IDictionary] -or $page['value'] -isnot [array]) {
+            Stop-MdiDiscovery 'invalidCollection'
+        }
+        foreach ($key in $page.Keys) {
+            if ([string]::Equals($key, 'error', [StringComparison]::OrdinalIgnoreCase) -or
+                ([string]::Equals($key, '@odata.nextLink', [StringComparison]::OrdinalIgnoreCase) -and
+                 -not [string]::Equals($key, '@odata.nextLink', [StringComparison]::Ordinal))) {
+                Stop-MdiDiscovery 'invalidCollection'
+            }
+        }
+        foreach ($issue in $page['value']) {
+            if ($issue -isnot [System.Collections.IDictionary] -or
+                $issue['displayName'] -isnot [string] -or [string]::IsNullOrWhiteSpace($issue['displayName']) -or
+                $issue['status'] -isnot [string] -or [string]::IsNullOrWhiteSpace($issue['status']) -or
+                $issue['severity'] -isnot [string] -or [string]::IsNullOrWhiteSpace($issue['severity'])) {
+                Stop-MdiDiscovery 'invalidIssue'
+            }
+            $MdiAllHealthIssues.Add($issue)
+        }
+        $next = $null
+        if ($page.Contains('@odata.nextLink') -and
+            ($page['@odata.nextLink'] -isnot [string] -or
+             -not [uri]::TryCreate($page['@odata.nextLink'], [UriKind]::Absolute, [ref]$next) -or
+             $next.Scheme -cne 'https' -or $next.Authority -ine $endpoint.Authority -or
+             $next.AbsolutePath -cne $path -or $next.UserInfo -or $next.Fragment)) {
+            Stop-MdiDiscovery 'invalidNextLink'
+        }
+        $uri = $next
+    } while ($uri)
+
+'@
+  $mdiEmpty = @'
+if ($MdiAllHealthIssues.Count -eq 0) {
+    Write-Host 'custom.mdiDiagnostic reason=confirmedEmpty'
+    Describe "Defender for Identity health issues" -Tag "Maester", "Defender", "MDI", "MT.1059" {
+        It "MT.1059: MDI Health Issues - empty collection" -Tag "MT.1059" {
+            Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason 'Microsoft Graph returned an empty Defender for Identity health issues collection.'
+        }
+    }
+}
+'@
+  $bodyStart = $mdiSource.IndexOf('    $MdiHealthIssues =', [StringComparison]::Ordinal)
+  $crlf = "`r`n"
+  $mdiBody = $mdiSource.Substring($bodyStart).Replace('-ForEach $MdiHealthIssuesGrouped {',
+    '-ForEach $MdiHealthIssuesGrouped -AllowNullOrEmptyForEach:($MdiAllHealthIssues.Count -eq 0) {')
+  $resultStart = '        #region Add detailed test description'
+  $unknownStatus = @'
+        # Graph can return a future status. Preserve a genuine open finding, but
+        # do not report an issue resolved when its only unresolved state is unknown.
+        if ('Open' -notin $_.Group.status -and
+            @($_.Group.status | Where-Object { $_ -notin @('Open', 'Closed', 'Dismissed', 'Suppressed') }).Count -gt 0) {
+            Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason 'Microsoft Graph returned an unrecognized Defender for Identity health issue status.'
+            return
+        }
+
+'@
+  $mdiBody = $mdiBody.Replace($resultStart, $unknownStatus.Replace("`r`n", "`n").Replace("`n", $crlf) + $crlf + $resultStart)
+  $mdiSource = $mdiDiscovery.Replace("`r`n", "`n").Replace("`n", $crlf) + $crlf + $mdiBody +
+    $crlf + $mdiEmpty.Replace("`r`n", "`n").Replace("`n", $crlf) + $crlf
+
+  $patched = $encoding.GetBytes($mdiSource)
+  if ([Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($patched)) -ine $effective) {
+    throw 'assessment.mdiPatchInvalid'
+  }
+  if ($file.IsReadOnly) { $file.IsReadOnly = $false }
+  [IO.File]::WriteAllBytes($mdiPath, $patched)
+}
+
+function New-Maester230AssessmentSuite {
+  param([Parameter(Mandatory)][string]$TestsPath)
+  $relative = 'Maester/Defender/Test-MtMdiHealthIssues.Tests.ps1'
+  if (-not (Test-Path -LiteralPath (Join-Path $TestsPath $relative))) { return }
+  $directory = [IO.Directory]::CreateTempSubdirectory('maester-mdi-').FullName
+  try {
+    $stage = Join-Path $directory 'tests'
+    Copy-Item -LiteralPath $TestsPath -Destination $stage -Recurse -ErrorAction Stop
+    Repair-Maester230MdiDiscovery -TestsPath $stage
+    [pscustomobject]@{ Root = $directory; TestsPath = $stage }
+  }
+  catch {
+    Remove-Item -LiteralPath $directory -Recurse -Force -ErrorAction Stop
+    throw
+  }
+}
+
+Export-ModuleMember -Function Get-MaesterAssessmentEvidence, Assert-Maester230EntitlementReads, New-Maester230AssessmentSuite

@@ -229,7 +229,14 @@ function Invoke-MaesterApprovedDrift {
         $config.TestResult.OutputPath = $junitPath
         $config.TestResult.OutputEncoding = 'UTF8'
         $config.TestResult.TestSuiteName = 'MaesterApprovedDrift'
-        $result = Select-MaesterAssessmentInvocationOutput -Output @(Invoke-Maester @MaesterInvokeParameters -Verbose 2>&1 4>&1)
+        $assessmentGraphErrors = @()
+        $result = Select-MaesterAssessmentInvocationOutput -Output @(Invoke-Maester @MaesterInvokeParameters -ErrorVariable assessmentGraphErrors -Verbose 2>&1 4>&1)
+        if ($assessmentGraphErrors) {
+            $assessmentModule = Get-Module Maester | Where-Object Version -EQ ([version]'2.3.0')
+            if ($assessmentModule) {
+                Assert-Maester230EntitlementReads -TestsPath $TestsPath -MaesterModuleBase $assessmentModule.ModuleBase -InvocationErrors $assessmentGraphErrors
+            }
+        }
         if (@($result | Where-Object { $_ -is [Management.Automation.ErrorRecord] }).Count -gt 0) {
             throw (New-DriftSafeError 'drift.invocationErrors')
         }
