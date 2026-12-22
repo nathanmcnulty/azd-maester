@@ -624,6 +624,11 @@
       "reason": "Routes Azure DevOps to the pinned compatibility cleanup and reports tracked role deletion failures after the existing attempts."
     },
     {
+      "path": "container-app-job/scripts/Run-AzdPreDown.ps1",
+      "sha256": "1DD0A33E9B53E965C831FED848CCEEAE51F395C3083D379BAAE223C86F576D19",
+      "reason": "Verifies the selected azd environment and blocks legacy cleanup when compatible managed ownership evidence exists."
+    },
+    {
       "path": "container-app-job/scripts/Publish-RetainedMaesterRuntime.ps1",
       "sha256": "C1B00F28456FC80862852DE587BB23C4827842F82A066A3D80B0C17373134095",
       "reason": "Separate plan-bound keyless publication for the retained catalog. Never grants access or enables provisioning."

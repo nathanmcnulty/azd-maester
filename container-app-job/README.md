@@ -85,6 +85,15 @@ Defaults:
 
 ### Cleanup details
 
+Run `azd down` in this solution directory for the intended azd environment.
+Predown checks the environment returned to the hook and uses that same
+snapshot for legacy cleanup and leaves the default selection in place. It
+refuses legacy cleanup before making provider calls when the environment has a canonical
+managed ownership receipt, its sidecars, a setup journal, or managed ownership
+outputs. Preserve those records for the reviewed ownership workflow. Keep
+the canonical predecessor with its selected environment when exporting a
+separate receipt-migration candidate.
+
 `azd down` runs `scripts/Run-AzdPreDown.ps1`, which performs best-effort cleanup for tenant/scope-level assignments created by advanced options, including:
 
 - Teams directory role assignments (`Teams Reader`) created by this environment
