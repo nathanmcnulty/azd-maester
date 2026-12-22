@@ -388,6 +388,21 @@ function Get-EvidenceCount {
   [int]$Value
 }
 
+function Select-MaesterAssessmentInvocationOutput {
+  param([AllowEmptyCollection()][object[]]$Output)
+
+  # Locked Maester 2.3.0 MT.1024 catches this lookup failure and emits only a
+  # verbose record before evaluating without the configured exclusions.
+  $lookupFailure = 'MT.1024: could not resolve emergency access accounts, evaluating recommendation without break-glass exclusion. '
+  foreach ($record in $Output) {
+    if ($record -is [Management.Automation.VerboseRecord] -and
+        $record.Message.StartsWith($lookupFailure, [StringComparison]::Ordinal)) {
+      throw 'assessment.emergencyAccountLookupUnverified'
+    }
+  }
+  $Output | Where-Object { $_ -isnot [Management.Automation.VerboseRecord] }
+}
+
 function Get-MaesterAssessmentEvidence {
   [CmdletBinding()]
   param(
@@ -995,9 +1010,7 @@ try {
   [Environment]::SetEnvironmentVariable('MAESTER_FOLDER_DRIFT', [System.Management.Automation.Language.NullString]::Value, 'Process')
   $ErrorActionPreference = 'Continue'
   # Keep stream errors separate from caught entitlement reads.
-  $invocationOutput = @(Invoke-Maester @maesterInvokeParameters -ErrorVariable assessmentGraphErrors 2>&1 3>$null 4>$null 5>$null 6>$null)
-  $invocationErrors = @($invocationOutput | Where-Object { $_ -is [Management.Automation.ErrorRecord] })
-  $maesterOutput = @($invocationOutput | Where-Object { $_ -isnot [Management.Automation.ErrorRecord] })
+  $invocationOutput = @(Invoke-Maester @maesterInvokeParameters -ErrorVariable assessmentGraphErrors -Verbose 2>&1 3>$null 4>&1 5>$null 6>$null)
 }
 catch {
   throw 'assessment.invokeFailed'
@@ -1012,6 +1025,9 @@ finally {
   [Environment]::SetEnvironmentVariable('MAESTER_FOLDER_DRIFT', $restoreDriftRoot, 'Process')
   if ($assessmentSuite) { Remove-Item -LiteralPath $assessmentSuite.Root -Recurse -Force -ErrorAction Stop }
 }
+$invocationOutput = @(Select-MaesterAssessmentInvocationOutput -Output $invocationOutput)
+$invocationErrors = @($invocationOutput | Where-Object { $_ -is [Management.Automation.ErrorRecord] })
+$maesterOutput = @($invocationOutput | Where-Object { $_ -isnot [Management.Automation.ErrorRecord] })
 if ($assessmentGraphErrors) {
   Assert-Maester230EntitlementReads -TestsPath $testsPath -MaesterModuleBase $maesterModule.ModuleBase -InvocationErrors $assessmentGraphErrors
 }

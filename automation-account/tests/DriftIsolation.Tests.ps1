@@ -2,7 +2,7 @@
 BeforeAll {
     $script:runner = Get-Content (Join-Path $PSScriptRoot '../scripts/Invoke-MaesterAutomationRunbook.ps1') -Raw
     $ast = [Management.Automation.Language.Parser]::ParseInput($script:runner, [ref]$null, [ref]$null)
-    foreach ($name in 'New-Maester230AssessmentSuite','Assert-Maester230EntitlementReads') {
+    foreach ($name in 'Select-MaesterAssessmentInvocationOutput','New-Maester230AssessmentSuite','Assert-Maester230EntitlementReads') {
         $definition = $ast.Find({ param($node)
             $node -is [Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -ceq $name
         }, $true)

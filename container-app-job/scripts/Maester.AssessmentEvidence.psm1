@@ -16,6 +16,21 @@ function Get-EvidenceCount {
   [int]$Value
 }
 
+function Select-MaesterAssessmentInvocationOutput {
+  param([AllowEmptyCollection()][object[]]$Output)
+
+  # Locked Maester 2.3.0 MT.1024 catches this lookup failure and emits only a
+  # verbose record before evaluating without the configured exclusions.
+  $lookupFailure = 'MT.1024: could not resolve emergency access accounts, evaluating recommendation without break-glass exclusion. '
+  foreach ($record in $Output) {
+    if ($record -is [Management.Automation.VerboseRecord] -and
+        $record.Message.StartsWith($lookupFailure, [StringComparison]::Ordinal)) {
+      throw 'assessment.emergencyAccountLookupUnverified'
+    }
+  }
+  $Output | Where-Object { $_ -isnot [Management.Automation.VerboseRecord] }
+}
+
 function Get-MaesterAssessmentEvidence {
   [CmdletBinding()]
   param(
@@ -341,4 +356,4 @@ function New-Maester230AssessmentSuite {
   }
 }
 
-Export-ModuleMember -Function Get-MaesterAssessmentEvidence, Assert-Maester230EntitlementReads, New-Maester230AssessmentSuite
+Export-ModuleMember -Function Select-MaesterAssessmentInvocationOutput, Get-MaesterAssessmentEvidence, Assert-Maester230EntitlementReads, New-Maester230AssessmentSuite
