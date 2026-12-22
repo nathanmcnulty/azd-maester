@@ -13,6 +13,17 @@ $command = $args -join ' '
 if ($Tool -eq 'azd' -and ($command -ceq 'env get-values --output json' -or
     ($args[0..4] -join ' ') -ceq 'env get-values --output json --cwd')) {
   if ($args.Count -gt 4 -and $args[5] -cne $env:TEST_PREDOWN_PROJECT) { exit 10 }
+  if ($env:TEST_PREDOWN_MODE -ceq 'selection-drift-exo') {
+    Add-Content -LiteralPath $env:TEST_PREDOWN_AZD_TRACE -Value $command
+    if ((Get-Content -LiteralPath $env:TEST_PREDOWN_AZD_TRACE).Count -gt 1) {
+      @{
+        AZURE_ENV_NAME = 'other'; AZURE_SUBSCRIPTION_ID = '88888888-8888-4888-8888-888888888888'
+        AZURE_RESOURCE_GROUP = 'rg-other'; EXO_SERVICE_PRINCIPAL_DISPLAY_NAME = 'other-principal'
+        AZURE_ROLE_ASSIGNMENT_IDS = '["/subscriptions/88888888-8888-4888-8888-888888888888/providers/Microsoft.Authorization/roleAssignments/99999999-9999-4999-8999-999999999999"]'
+      } | ConvertTo-Json -Compress
+      exit 0
+    }
+  }
   if ($env:TEST_PREDOWN_MODE -eq 'skip') { exit 8 }
   $values = @{
     AZURE_ENV_NAME = if ($env:TEST_PREDOWN_MODE -ceq 'wrong-default') { 'other' } else { 'selected' }
@@ -40,6 +51,9 @@ if ($Tool -eq 'azd' -and ($command -ceq 'env get-values --output json' -or
     }
     $values[$principalKey] = '44444444-4444-4444-8444-444444444444'
   }
+  if ($env:TEST_PREDOWN_MODE -ceq 'selection-drift-exo') {
+    $values.EXO_SERVICE_PRINCIPAL_DISPLAY_NAME = 'selected-principal'
+  }
   if ($env:TEST_PREDOWN_MODE -ceq 'managed-output') {
     $values.MAESTER_OWNED_LOCK_IDS = '[]'
   }
@@ -48,6 +62,10 @@ if ($Tool -eq 'azd' -and ($command -ceq 'env get-values --output json' -or
 }
 Add-Content -LiteralPath $env:TEST_PREDOWN_TRACE -Value "$Tool $command"
 if ($Tool -eq 'az') {
+  if ($command -ceq "account get-access-token --subscription $sub --resource https://outlook.office365.com --query accessToken -o tsv") {
+    'offline-exchange-token'
+    exit 0
+  }
   if ($command -ceq "account get-access-token --subscription $sub --resource https://management.azure.com/ --output none") { exit 0 }
   if ($command -ceq "role assignment delete --ids $base --subscription $sub") {
     if ($env:TEST_PREDOWN_MODE -ceq 'base') { exit 1 }
@@ -76,7 +94,10 @@ exit 9
 '@
   Set-Content -LiteralPath $harness -Value @'
 param([string]$Hook)
-$env:PSModulePath = Join-Path $PSHOME 'Modules'
+$env:PSModulePath = (Join-Path $PSHOME 'Modules')
+if ($env:TEST_PREDOWN_MODULES) {
+  $env:PSModulePath = "$env:TEST_PREDOWN_MODULES$([IO.Path]::PathSeparator)$env:PSModulePath"
+}
 function global:Start-Sleep { param($Seconds) }
 function global:Invoke-RestMethod {
   param($Method, $Uri, $Headers)
@@ -93,6 +114,12 @@ function global:Invoke-RestMethod {
       }
       throw [Net.Http.HttpRequestException]::new('Offline missing response', $null, [Net.HttpStatusCode]::NotFound)
     }
+  }
+  if ($Method -ceq 'GET' -and $Uri -ceq 'https://graph.microsoft.com/v1.0/organization?$select=verifiedDomains' -and
+      $Headers.Authorization -ceq 'Bearer offline-graph-token') {
+    return [pscustomobject]@{ value = @([pscustomobject]@{
+      verifiedDomains = @([pscustomobject]@{ isInitial = $true; name = 'tenant.example.invalid' })
+    }) }
   }
   $locks = 'https://management.azure.com/subscriptions/11111111-1111-4111-8111-111111111111/resourceGroups/rg-test/providers/Microsoft.Authorization/locks?api-version=2016-09-01'
   if ($Method -cne 'GET' -or $Uri -cne $locks -or $Headers.Authorization -cne 'Bearer offline-token') {
@@ -183,6 +210,33 @@ exit /b %ERRORLEVEL%
     $hook.Success | Should -BeTrue
     $entrypoint = Join-Path $solutionRoot $hook.Groups[1].Value
     $trace = Join-Path $TestDrive "$Solution-$Mode.trace"
+    $azdTrace = Join-Path $TestDrive "$Solution-$Mode.azd-trace"
+    $modules = if ($Mode -ceq 'selection-drift-exo') {
+      $moduleRoot = Join-Path $TestDrive 'modules'
+      $exo = New-Item -ItemType Directory -Path (Join-Path $moduleRoot 'ExchangeOnlineManagement') -Force
+      Set-Content -LiteralPath (Join-Path $exo.FullName 'ExchangeOnlineManagement.psm1') -Value @'
+function Connect-ExchangeOnline {
+  param($AccessToken, $Organization, $ShowBanner)
+  if ($AccessToken -cne 'offline-exchange-token' -or $Organization -cne 'tenant.example.invalid') { throw 'Unexpected Exchange connection' }
+}
+function Get-ManagementRoleAssignment {
+  [CmdletBinding()]
+  param($RoleAssignee)
+  [pscustomobject]@{ Role = 'View-Only Configuration'; Identity = "$RoleAssignee-role" }
+}
+function Remove-ManagementRoleAssignment {
+  [CmdletBinding(SupportsShouldProcess)]
+  param($Identity)
+  Add-Content -LiteralPath $env:TEST_PREDOWN_TRACE -Value "Exchange role $Identity"
+}
+function Remove-ServicePrincipal {
+  [CmdletBinding(SupportsShouldProcess)]
+  param($Identity)
+  Add-Content -LiteralPath $env:TEST_PREDOWN_TRACE -Value "Exchange principal $Identity"
+}
+'@
+      $moduleRoot
+    }
     $overrides = @{
       PATH = "$bin$([IO.Path]::PathSeparator)$env:PATH"
       AZURE_ENV_NAME = if ($Mode -cne 'missing-request') { 'selected' }
@@ -193,6 +247,8 @@ exit /b %ERRORLEVEL%
       TEST_PREDOWN_MODE = $Mode
       TEST_PREDOWN_HOST = $Solution
       TEST_PREDOWN_TRACE = $trace
+      TEST_PREDOWN_AZD_TRACE = $azdTrace
+      TEST_PREDOWN_MODULES = $modules
     }
     $previous = @{}
     foreach ($name in $overrides.Keys) {
@@ -210,7 +266,7 @@ exit /b %ERRORLEVEL%
       }
     }
     if ($artifact) { (Get-FileHash -LiteralPath $artifact).Hash | Should -BeExactly $before }
-    [pscustomobject]@{ Output=$output; ExitCode=$exit; Trace=$trace }
+    [pscustomobject]@{ Output=$output; ExitCode=$exit; Trace=$trace; AzdTrace=$azdTrace }
   }
 }
 
@@ -339,6 +395,17 @@ Describe 'Retained Container managed ownership boundary' {
     $result.ExitCode | Should -Be 1
     ($result.Output -join "`n") | Should -Match $Diagnostic
     Test-Path -LiteralPath $result.Trace | Should -BeFalse
+  }
+
+  It 'uses only the reviewed snapshot when a second read would select a different environment, including Exchange RBAC' {
+    $result = Invoke-RetainedPreDownFixture -Solution 'container-app-job' -Mode 'selection-drift-exo'
+    $result.ExitCode | Should -Be 0 -Because ($result.Output -join "`n")
+    @(Get-Content -LiteralPath $result.AzdTrace).Count | Should -Be 1
+    Get-Content -LiteralPath $result.AzdTrace | Should -Match '^env get-values --output json --cwd '
+    $trace = Get-Content -LiteralPath $result.Trace
+    $trace | Should -Contain 'Exchange role selected-principal-role'
+    $trace | Should -Contain 'Exchange principal selected-principal'
+    ($trace -join "`n") | Should -Not -Match 'rg-other|other-principal|88888888'
   }
 
   It 'preserves exact legacy cleanup when only a different environment holds a managed receipt' {

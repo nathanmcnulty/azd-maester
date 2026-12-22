@@ -86,8 +86,7 @@ Defaults:
 ### Cleanup details
 
 Select the target as the default azd environment in this solution directory.
-Keep that selection and its values stable during `azd down`, since the pinned
-legacy helper reads the environment again. The hook refuses legacy cleanup
+Predown uses the same checked environment values for legacy cleanup. The hook refuses legacy cleanup
 before making provider calls when the selected environment has a canonical
 managed ownership receipt, its sidecars, a setup journal, or managed ownership
 outputs. Preserve those records for the reviewed ownership workflow. Keep

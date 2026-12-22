@@ -625,7 +625,7 @@
     },
     {
       "path": "container-app-job/scripts/Run-AzdPreDown.ps1",
-      "sha256": "C9E18D3BAE02C36943C9ADA6ED4D057654950BC0BFD5BF2CE5E0FED7461F4FA9",
+      "sha256": "1DD0A33E9B53E965C831FED848CCEEAE51F395C3083D379BAAE223C86F576D19",
       "reason": "Verifies the selected azd environment and blocks legacy cleanup when compatible managed ownership evidence exists."
     },
     {
