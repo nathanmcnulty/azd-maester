@@ -253,7 +253,8 @@ function Remove-ServicePrincipal {
     $previous = @{}
     foreach ($name in $overrides.Keys) {
       $previous[$name] = [Environment]::GetEnvironmentVariable($name, 'Process')
-      [Environment]::SetEnvironmentVariable($name, $overrides[$name], 'Process')
+      if ($null -eq $overrides[$name]) { Remove-Item -LiteralPath "Env:$name" -ErrorAction Ignore }
+      else { [Environment]::SetEnvironmentVariable($name, $overrides[$name], 'Process') }
     }
     try {
       $exe = Join-Path $PSHOME $(if ($IsWindows) { 'pwsh.exe' } else { 'pwsh' })
@@ -262,7 +263,8 @@ function Remove-ServicePrincipal {
     }
     finally {
       foreach ($name in $previous.Keys) {
-        [Environment]::SetEnvironmentVariable($name, $previous[$name], 'Process')
+        if ($null -eq $previous[$name]) { Remove-Item -LiteralPath "Env:$name" -ErrorAction Ignore }
+        else { [Environment]::SetEnvironmentVariable($name, $previous[$name], 'Process') }
       }
     }
     if ($artifact) { (Get-FileHash -LiteralPath $artifact).Hash | Should -BeExactly $before }

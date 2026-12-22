@@ -87,8 +87,8 @@ Defaults:
 
 Run `azd down` in this solution directory for the intended azd environment.
 Predown checks the environment returned to the hook and uses that same
-snapshot for legacy cleanup. The hook leaves the default selection in place. The hook refuses legacy cleanup
-before making provider calls when the selected environment has a canonical
+snapshot for legacy cleanup and leaves the default selection in place. It
+refuses legacy cleanup before making provider calls when the environment has a canonical
 managed ownership receipt, its sidecars, a setup journal, or managed ownership
 outputs. Preserve those records for the reviewed ownership workflow. Keep
 the canonical predecessor with its selected environment when exporting a
