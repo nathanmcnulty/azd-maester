@@ -1,6 +1,13 @@
 #Requires -Version 7.6
 BeforeAll {
     $script:runner = Get-Content (Join-Path $PSScriptRoot '../scripts/Invoke-MaesterAutomationRunbook.ps1') -Raw
+    $ast = [Management.Automation.Language.Parser]::ParseInput($script:runner, [ref]$null, [ref]$null)
+    foreach ($name in 'New-Maester230AssessmentSuite','Assert-Maester230EntitlementReads') {
+        $definition = $ast.Find({ param($node)
+            $node -is [Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -ceq $name
+        }, $true)
+        . ([scriptblock]::Create($definition.Extent.Text))
+    }
     $start = $script:runner.IndexOf('Write-Output "Running Invoke-Maester')
     $end = $script:runner.IndexOf("if (`$invocationErrors.Count -gt 0)", $start)
     if ($start -lt 0 -or $end -lt $start) { throw 'Production invocation block was not found.' }

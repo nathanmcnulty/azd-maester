@@ -1,6 +1,13 @@
 BeforeAll {
     $runner = Get-Content (Join-Path $PSScriptRoot '../scripts/Invoke-MaesterAutomationRunbook.ps1') -Raw
-    $start = $runner.IndexOf('$previousDriftRoot =')
+    $ast = [Management.Automation.Language.Parser]::ParseInput($runner, [ref]$null, [ref]$null)
+    foreach ($name in 'New-Maester230AssessmentSuite','Assert-Maester230EntitlementReads') {
+        $definition = $ast.Find({ param($node)
+            $node -is [Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -ceq $name
+        }, $true)
+        . ([scriptblock]::Create($definition.Extent.Text))
+    }
+    $start = $runner.IndexOf('$assessmentSuite = $null')
     $end = $runner.IndexOf('$assessmentEvidence = Get-MaesterAssessmentEvidence', $start)
     if ($start -lt 0 -or $end -le $start) { throw 'Production invocation boundary not found.' }
     $invokeBlock = [scriptblock]::Create($runner.Substring($start, $end - $start))
@@ -24,6 +31,8 @@ Describe 'Actual emitted error stream boundary' {
         $script:invocations = 0
         $script:expectedResult = [pscustomobject]@{ Tests = @(); Marker = 'single result instance' }
         $maesterInvokeParameters = @{}
+        $testsPath = $TestDrive
+        $maesterModule = @{ ModuleBase = $TestDrive }
         $savedDrift = [Environment]::GetEnvironmentVariable('MAESTER_FOLDER_DRIFT','Process')
         [Environment]::SetEnvironmentVariable('MAESTER_FOLDER_DRIFT','inherited-fixture','Process')
     }

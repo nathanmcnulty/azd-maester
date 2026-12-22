@@ -917,7 +917,7 @@ try {
       # Some upstream diagnostics explicitly continue even when this runner uses Stop.
       $maesterOutput = @(Select-MaesterAssessmentInvocationOutput -Output @(Invoke-Maester @maesterInvokeParameters -ErrorVariable assessmentGraphErrors -Verbose 2>&1 4>&1))
       if ($assessmentGraphErrors) {
-        Assert-Maester230EntitlementReads -TestsPath $testsRoot -MaesterModuleBase $maesterModule.ModuleBase -InvocationErrors $assessmentGraphErrors
+        Assert-Maester230EntitlementReads -TestsPath $testsRoot -MaesterModuleBase $moduleRoot -InvocationErrors $assessmentGraphErrors
       }
       if (@($maesterOutput | Where-Object { $_ -is [Management.Automation.ErrorRecord] }).Count -gt 0) {
         throw 'assessment.invocationErrors'
