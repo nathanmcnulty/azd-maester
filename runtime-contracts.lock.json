@@ -620,8 +620,8 @@
     },
     {
       "path": "azure-devops/scripts/Run-AzdPreDown.ps1",
-      "sha256": "C6954F06A14663EAEB9A6ADA83953231F52807109C06D99F315421BE8DCBD6B3",
-      "reason": "Routes Azure DevOps to the exact Reference compatibility cleanup for its legacy azd receipts."
+      "sha256": "8196F28C9BB0CEE4D03E6CFFD2E70FE4436EC874D4055601B23D7A7751D0103B",
+      "reason": "Routes Azure DevOps to the pinned compatibility cleanup and reports tracked role deletion failures after the existing attempts."
     },
     {
       "path": "container-app-job/scripts/Publish-RetainedMaesterRuntime.ps1",

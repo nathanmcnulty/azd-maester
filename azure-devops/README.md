@@ -113,6 +113,11 @@ pipeline from an older setup without that receipt and an adopted definition
 remain in place. After an interrupted delete without a durable provider
 acknowledgement, reconcile the exact definition before retrying.
 
+Predown finishes its existing cleanup attempts and returns an error if a
+tracked role deletion, including a base Azure role, warns of failure. Use the warning to verify the exact
+assignment in Azure or Entra before continuing teardown. Follow the [tracked assignment recovery procedure](../docs/retained-predown-recovery.md) before retrying. Other best-effort
+warnings still allow a normal return. A normal return does not verify absence.
+
 `azd down` runs `scripts/Run-AzdPreDown.ps1`, which performs best-effort cleanup of:
 
 - Azure DevOps pipeline
