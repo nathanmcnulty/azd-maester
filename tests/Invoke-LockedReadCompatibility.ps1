@@ -102,7 +102,14 @@ try {
         }
         'mdi-malformed' { '{"value":null}' }
         'mdi-alias-next' { '{"value":[],"@odata.NextLink":"https://graph.microsoft.com/beta/security/identities/healthIssues?page=2"}' }
-        'mdi-alias-error' { '{"value":[],"Error":{"code":"SyntheticFailure"}}' }
+        'mdi-keys-empty' { '{"value":[],"Keys":[]}' }
+        'mdi-keys-paged' {
+          if ($Uri.Query) { '{"value":[],"Keys":[]}' }
+          else { '{"value":[],"Keys":[],"@odata.nextLink":"https://graph.microsoft.com/beta/security/identities/healthIssues?page=2"}' }
+        }
+        'mdi-keys-error' { '{"value":[],"Keys":[],"ERROR":{"code":"SyntheticFailure"}}' }
+        'mdi-keys-alias-next' { '{"value":[],"Keys":[],"@odata.NextLink":"https://graph.microsoft.com/beta/security/identities/healthIssues?page=2"}' }
+        'mdi-alias-error' { '{"value":[],"ERROR":{"code":"SyntheticFailure"}}' }
         default { '{"value":[]}' }
       }
       if ($OutputType -eq 'Hashtable') { return (ConvertFrom-Json $json -AsHashtable) }
@@ -163,6 +170,7 @@ try {
 
   $names = if ($Baseline) { 'mdi-empty','resources-second-page','approvers-second-page' } else {
     'mdi-empty','mdi-open','mdi-denied','mdi-malformed','mdi-denied-page','mdi-alias-next','mdi-alias-error',
+    'mdi-keys-empty','mdi-keys-paged','mdi-keys-error','mdi-keys-alias-next',
     'ordinary','no-license','objects-not-found','service-forbidden','group-unauthorized',
     'catalog-unavailable','policies-second-page','resources-second-page','approvers-second-page'
   }
@@ -210,17 +218,22 @@ try {
       $junit = [xml](Get-Content $pester.TestResult.OutputPath.Value -Raw)
       $engineErrors = [int]$junit.testsuites.errors
       $streamErrors = @($result | Where-Object { $_ -is [Management.Automation.ErrorRecord] }).Count
-      [pscustomobject]@{ HostLane=$HostLane; Case=$case; ReadFailure=$readFailure; EngineErrors=$engineErrors;
+      $mdiCalls = @($global:EntitlementReadRequests | Where-Object { $_ -like '/beta/security/identities/healthIssues*' }).Count
+      [pscustomobject]@{ MdiCalls=$mdiCalls; HostLane=$HostLane; Case=$case; ReadFailure=$readFailure; EngineErrors=$engineErrors;
         StreamErrors=$streamErrors; CapturedErrors=$assessmentGraphErrors.Count; Mail=$global:LockedAutomationMailCalls; Rows=$rows } |
         ConvertTo-Json -Compress
       if ($global:LockedAutomationMailCalls) { throw 'Inline Mail escaped the retained invocation.' }
       if (-not $Baseline) {
         if ($case -in 'service-forbidden','group-unauthorized','catalog-unavailable','policies-second-page','resources-second-page','approvers-second-page') {
           if ($readFailure -cne 'assessment.entitlementReadIncomplete') { throw "Caught read error escaped: $case" }
-        } elseif ($case -in 'mdi-denied','mdi-malformed','mdi-denied-page','mdi-alias-next','mdi-alias-error') {
+        } elseif ($case -in 'mdi-denied','mdi-malformed','mdi-denied-page','mdi-alias-next','mdi-alias-error','mdi-keys-error','mdi-keys-alias-next') {
           if (($engineErrors + $streamErrors) -eq 0) { throw "MDI discovery error escaped: $case" }
         } elseif ($readFailure -or $engineErrors -or $streamErrors) { throw "Healthy case rejected: $case" }
-        if ($case -ceq 'mdi-empty' -and 'MT.1059=Skipped' -cnotin $rows) { throw 'Missing verified empty MDI outcome.' }
+        if ($case -in 'mdi-keys-empty','mdi-keys-error','mdi-keys-alias-next' -and $mdiCalls -ne 1) {
+          throw "Expected one MDI request: $case"
+        }
+        if ($case -ceq 'mdi-keys-paged' -and $mdiCalls -ne 2) { throw 'Valid pagination was not completed.' }
+        if ($case -in 'mdi-empty','mdi-keys-empty','mdi-keys-paged' -and 'MT.1059=Skipped' -cnotin $rows) { throw 'Missing verified empty MDI outcome.' }
         if ($case -ceq 'mdi-open' -and -not ($rows -cmatch '^MT\.1059\..+=Failed$')) { throw 'Missing actual MDI policy finding.' }
         if ($case -ceq 'objects-not-found' -and 'MT.1106=Failed' -cnotin $rows) { throw 'Missing actual direct 404 finding.' }
       }

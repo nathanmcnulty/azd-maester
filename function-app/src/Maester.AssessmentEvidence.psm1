@@ -166,7 +166,7 @@ function Repair-Maester230MdiDiscovery {
   # Patch only the reviewed Maester 2.3.0 test in the invocation-owned copy.
   $mdi = 'Maester/Defender/Test-MtMdiHealthIssues.Tests.ps1'
   $original = '06af99bfdced6f7f04528d40100e30da2a098ad249b51a22543ab6abde4fc21d'
-  $effective = 'c3b9fab5910828dc84680c2bd46e7a6262c75848d9e58213d2773437c20dd9b2'
+  $effective = '0dd3fc690146be7418f22d49a109234b1252c37f912e1af36e586cf0251ad47a'
   $mdiPath = Join-Path $TestsPath $mdi
   $file = Get-Item -LiteralPath $mdiPath
   if ($file -isnot [IO.FileInfo] -or $file.LinkType -or $file.Length -gt 1MB) { throw 'assessment.mdiSourceInvalid' }
@@ -257,7 +257,9 @@ BeforeDiscovery {
         if ($page -isnot [System.Collections.IDictionary] -or $page['value'] -isnot [array]) {
             Stop-MdiDiscovery 'invalidCollection'
         }
-        foreach ($key in $page.Keys) {
+        # Enumerate entries because a JSON Keys property shadows .Keys in PowerShell.
+        foreach ($property in $page.GetEnumerator()) {
+            $key = $property.Key
             if ([string]::Equals($key, 'error', [StringComparison]::OrdinalIgnoreCase) -or
                 ([string]::Equals($key, '@odata.nextLink', [StringComparison]::OrdinalIgnoreCase) -and
                  -not [string]::Equals($key, '@odata.nextLink', [StringComparison]::Ordinal))) {
