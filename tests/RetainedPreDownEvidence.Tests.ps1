@@ -16,14 +16,18 @@ if ($Tool -eq 'azd' -and $command -ceq 'env get-values --output json') {
     AZURE_SUBSCRIPTION_ID = $sub
     AZURE_RESOURCE_GROUP = 'rg-test'
   }
-  $values.AZURE_ROLE_ASSIGNMENT_IDS = ConvertTo-Json -InputObject @($failed, $other) -Compress
-  if ($env:TEST_PREDOWN_HOST -ceq 'azure-devops') {
-    $values.AZDO_BASE_ROLE_ASSIGNMENT_IDS = ConvertTo-Json -InputObject @($base) -Compress
+  if ($env:TEST_PREDOWN_MODE -cnotin 'resume-partial', 'resume-reconciled') {
+    $values.AZURE_ROLE_ASSIGNMENT_IDS = ConvertTo-Json -InputObject @($failed, $other) -Compress
+    if ($env:TEST_PREDOWN_HOST -ceq 'azure-devops') {
+      $values.AZDO_BASE_ROLE_ASSIGNMENT_IDS = ConvertTo-Json -InputObject @($base) -Compress
+    }
   }
-  if ($env:TEST_PREDOWN_MODE -ceq 'teams') {
+  if ($env:TEST_PREDOWN_MODE -cin 'teams', 'resume-partial') {
     $values.TEAMS_READER_ROLE_ASSIGNMENT_IDS = '["directory-test"]'
+  } elseif ($env:TEST_PREDOWN_MODE -ceq 'resume-reconciled') {
+    $values.TEAMS_READER_ROLE_ASSIGNMENT_IDS = '[]'
   }
-  if ($env:TEST_PREDOWN_MODE -ceq 'exchange') {
+  if ($env:TEST_PREDOWN_MODE -cin 'exchange', 'resume-partial', 'resume-reconciled') {
     $values.EXO_APPROLE_ASSIGNMENT_IDS = '["exchange-test"]'
     $principalKey = switch ($env:TEST_PREDOWN_HOST) {
       'automation-account' { 'AUTOMATION_MI_PRINCIPAL_ID' }
@@ -71,9 +75,14 @@ function global:Invoke-RestMethod {
   Add-Content -LiteralPath $env:TEST_PREDOWN_TRACE -Value "$Method $Uri"
   if ($Method -ceq 'DELETE' -and $Headers.Authorization -ceq 'Bearer offline-graph-token') {
     if ($Uri -ceq 'https://graph.microsoft.com/v1.0/roleManagement/directory/roleAssignments/directory-test') {
+      if ($env:TEST_PREDOWN_MODE -ceq 'resume-partial') { return }
       throw [Net.Http.HttpRequestException]::new('Offline denial', $null, [Net.HttpStatusCode]::Forbidden)
     }
     if ($Uri -ceq 'https://graph.microsoft.com/v1.0/servicePrincipals/44444444-4444-4444-8444-444444444444/appRoleAssignments/exchange-test') {
+      if ($env:TEST_PREDOWN_MODE -ceq 'resume-reconciled') { return }
+      if ($env:TEST_PREDOWN_MODE -ceq 'resume-partial') {
+        throw [Net.Http.HttpRequestException]::new('Offline denial', $null, [Net.HttpStatusCode]::Forbidden)
+      }
       throw [Net.Http.HttpRequestException]::new('Offline missing response', $null, [Net.HttpStatusCode]::NotFound)
     }
   }
@@ -111,19 +120,8 @@ exit /b %ERRORLEVEL%
       & chmod +x $launcher
     }
   }
-}
-
-Describe 'Retained registered predown callers' {
-  BeforeDiscovery {
-    $cases = foreach ($solution in 'automation-account', 'container-app-job', 'function-app', 'azure-devops') {
-      foreach ($mode in 'skip', 'partial', 'success', 'application-list', 'teams', 'exchange') {
-        @{ Solution = $solution; Mode = $mode }
-      }
-    }
-    $cases += @{ Solution = 'azure-devops'; Mode = 'base' }
-  }
-
-  It 'reports <Mode> and preserves exact cleanup attempts in <Solution>' -ForEach $cases {
+  function Invoke-RetainedPreDownFixture {
+    param([string]$Solution, [string]$Mode)
     $repo = Split-Path $PSScriptRoot -Parent
     $solutionRoot = Join-Path $repo $Solution
     $config = Get-Content -LiteralPath (Join-Path $solutionRoot 'azure.yaml') -Raw
@@ -152,6 +150,25 @@ Describe 'Retained registered predown callers' {
         [Environment]::SetEnvironmentVariable($name, $previous[$name], 'Process')
       }
     }
+    [pscustomobject]@{ Output=$output; ExitCode=$exit; Trace=$trace }
+  }
+}
+
+Describe 'Retained registered predown callers' {
+  BeforeDiscovery {
+    $cases = foreach ($solution in 'automation-account', 'container-app-job', 'function-app', 'azure-devops') {
+      foreach ($mode in 'skip', 'partial', 'success', 'application-list', 'teams', 'exchange') {
+        @{ Solution = $solution; Mode = $mode }
+      }
+    }
+    $cases += @{ Solution = 'azure-devops'; Mode = 'base' }
+  }
+
+  It 'reports <Mode> and preserves exact cleanup attempts in <Solution>' -ForEach $cases {
+    $result = Invoke-RetainedPreDownFixture -Solution $Solution -Mode $Mode
+    $output = $result.Output
+    $exit = $result.ExitCode
+    $trace = $result.Trace
     $warnings = @($output | Where-Object { $_ -like 'WARNING:*' })
     $isAdo = $Solution -ceq 'azure-devops'
     if ($Mode -ceq 'skip') {
@@ -213,4 +230,26 @@ Describe 'Retained registered predown callers' {
       ($output -join "`n") | Should -Not -Match 'role assignment deletion was unconfirmed'
     }
   }
+
+  It 'resumes <_> after an operator reconciles only the verified absent assignment' -ForEach @(
+    'automation-account', 'container-app-job', 'function-app', 'azure-devops'
+  ) {
+    $solution = $_
+    $teams = 'DELETE https://graph.microsoft.com/v1.0/roleManagement/directory/roleAssignments/directory-test'
+    $exchange = 'DELETE https://graph.microsoft.com/v1.0/servicePrincipals/44444444-4444-4444-8444-444444444444/appRoleAssignments/exchange-test'
+
+    $first = Invoke-RetainedPreDownFixture -Solution $solution -Mode 'resume-partial'
+    $first.ExitCode | Should -Be 1
+    ($first.Output -join "`n") | Should -Match "Failed to remove Exchange appRoleAssignment id 'exchange-test'"
+    (@(Get-Content -LiteralPath $first.Trace | Where-Object { $_ -like 'DELETE *' }) -join "`n") |
+      Should -BeExactly ("$teams`n$exchange")
+
+    # The new azd snapshot represents the operator removing only the Teams
+    # ID after authoritative absence verification. The Exchange ID is retained.
+    $second = Invoke-RetainedPreDownFixture -Solution $solution -Mode 'resume-reconciled'
+    $second.ExitCode | Should -Be 0
+    (@(Get-Content -LiteralPath $second.Trace | Where-Object { $_ -like 'DELETE *' }) -join "`n") |
+      Should -BeExactly $exchange
+  }
+
 }

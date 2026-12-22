@@ -95,7 +95,7 @@ The generated setup summary in `outputs/<env>-setup-summary.md` includes tracked
 
 Predown finishes its existing cleanup attempts and returns an error if a
 tracked role deletion warns of failure. Use the warning to verify the exact
-assignment in Azure or Entra before continuing teardown. Other best-effort
+assignment in Azure or Entra before continuing teardown. Follow the [tracked assignment recovery procedure](../docs/retained-predown-recovery.md) before retrying. Other best-effort
 warnings still allow a normal return. A normal return does not verify absence.
 
 ## Architecture
