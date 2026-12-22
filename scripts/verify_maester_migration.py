@@ -4,6 +4,7 @@
 import argparse
 import hashlib
 import json
+import os
 import subprocess
 import tempfile
 from pathlib import Path
@@ -88,15 +89,19 @@ def verify_swa(reference, checkout, manifest, revision_field, vendor, *,
     print(f"{manifest}: {len(workload_files)} workload files match Reference {SWA_REVISION}", flush=True)
 
 
-def run_pester(checkout, suites, *, test_directory="tests"):
+def run_pester(checkout, suites, *, test_directory="tests", load_module=None):
     paths = [str(checkout / test_directory / f"{suite}.Tests.ps1") for suite in suites]
     for path in paths:
         if not Path(path).is_file():
             raise ValueError(f"Missing required Pester fixture: {path}")
     literals = ", ".join("'" + path.replace("'", "''") + "'" for path in paths)
+    prelude = ""
+    if load_module:
+        module_path = str(checkout / load_module).replace("'", "''")
+        prelude = f"Import-Module -Name '{module_path}' -ErrorAction Stop; "
     command = (
         "$ErrorActionPreference='Stop'; Import-Module Pester -RequiredVersion 6.2.0; "
-        f"$paths=@({literals}); $c=New-PesterConfiguration; $c.Run.Path=$paths; "
+        f"{prelude}$paths=@({literals}); $c=New-PesterConfiguration; $c.Run.Path=$paths; "
         "$c.Run.PassThru=$true; $result=Invoke-Pester -Configuration $c; "
         "if ($result.Result -ne 'Passed' -or $result.PassedCount -eq 0 -or "
         "$result.FailedCount -or $result.FailedBlocksCount -or $result.FailedContainersCount -or "
@@ -107,6 +112,24 @@ def run_pester(checkout, suites, *, test_directory="tests"):
     )
     with tempfile.TemporaryDirectory(prefix="maester-migration-pester-") as scratch:
         subprocess.run(["pwsh", "-NoLogo", "-NoProfile", "-Command", command], cwd=scratch, check=True)
+
+
+def verify_automation_caddy_foundation(checkout):
+    source = checkout / "infra/viewer/caddy-foundation.bicep"
+    arm = json.loads(subprocess.check_output(
+        [os.environ["BICEP_CLI_PATH"], "build", str(source), "--no-restore", "--stdout"],
+        cwd=checkout,
+    ))
+    containers = [resource for resource in arm["resources"]
+                  if resource["type"] == "Microsoft.Storage/storageAccounts/blobServices/containers"]
+    if len(containers) != 1:
+        raise ValueError("Expected one Automation Caddy projection container")
+    public_access = containers[0]["properties"]["publicAccess"]
+    for binding in ("expectedPublisherPrincipalId", "tenantId", "StorageAccountName",
+                    "isEncrypted", "allowBlobPublicAccess", "allowSharedKeyAccess"):
+        if not isinstance(public_access, str) or binding not in public_access:
+            raise ValueError(f"Automation Caddy projection creation is missing {binding}")
+    print("Automation Caddy foundation binds the reviewed publisher before container creation", flush=True)
 
 
 def run_locked_qualification(checkouts, packages):
@@ -147,13 +170,16 @@ def main():
                repository_field="sourceRepository")
     for name, suites in PESTER_TESTS.items():
         print(f"{name}: verifying reviewed fixtures at {REVISIONS[name]}", flush=True)
-        run_pester(checkouts[name], suites)
+        # The Container drift fixture extracts a runner block below this import.
+        module = "scripts/Maester.AssessmentEvidence.psm1" if name == "container" else None
+        run_pester(checkouts[name], suites, load_module=module)
     run_pester(checkouts["container"], ("ViewerAuth", "ViewerHostStage", "ViewerPrivateFoundation",
                                        "ViewerRunner", "ViewerStageReceipt"), test_directory="viewer/tests")
     subprocess.run(["node", "--test", "tests/SwaPublisher.test.cjs", "tests/SwaPublisherLifecycle.test.cjs"],
                    cwd=checkouts["container"], check=True)
     subprocess.run(["node", "--test", "tests/SwaViewer.test.cjs"],
                    cwd=checkouts["automation"], check=True)
+    verify_automation_caddy_foundation(checkouts["automation"])
     if args.package_directory:
         run_locked_qualification(checkouts, args.package_directory.resolve(strict=True))
     else:
