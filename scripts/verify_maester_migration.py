@@ -4,26 +4,32 @@
 import argparse
 import hashlib
 import json
+import os
 import subprocess
 import tempfile
 from pathlib import Path
 
 
 REVISIONS = {
-    "reference": "dbb0e9fa97ef2c7937a5c6bd170cf41ee520e11d",
-    "function": "0c8f859a7dae18487c18ef1a715dfa724f45eafb",
-    "container": "750edc576f55912d94a897bf3e18a7e7a98e4b9d",
-    "automation": "3a6825e30b6cd910f1f961245276a5737c8c1e81",
-    "ado": "b3de6606c37ea0b2566e92c1304cb4cdd3459112",
+    "reference": "f75d7fb57b64eefb0ede96f9ae849279739d50e7",
+    "function": "fb37f2ec4dcac6350f5a230f197e69b66f7d0f30",
+    "container": "c84efd88e7d112e6816f43377d01a11b58ee21dc",
+    "automation": "147eb53c941d3207289f15dde99de6db83704e6e",
+    "ado": "300df424f217619fe8e827fd57cbd54e587135c9",
 }
 SWA_REVISION = "d64d4d66143e1b71866fd312bdd916f6786e4958"
 SWA_SOURCE = "examples/swa-report-viewer"
 SWA_REPOSITORY = "https://github.com/nathanmcnulty/azd-reference"
 PESTER_TESTS = {
     "function": ("SwaPublisher", "SwaLifecycle", "DriftIsolation", "DriftInputs",
-                 "FunctionValidation", "CustomTests"),
-    "container": ("CustomTests", "DriftRun", "DriftInputs", "DriftIsolation", "ApprovedDriftStaging"),
-    "automation": ("DriftIsolation", "SwaViewer", "AutomationCaddyPublisher", "TargetGuardEntrypoints"),
+                 "FunctionValidation", "CustomTests", "FunctionPackageLinks",
+                 "PackagePortability", "ValidationReceipt"),
+    "container": ("CustomTests", "DriftRun", "DriftInputs", "DriftIsolation", "ApprovedDriftStaging",
+                  "AssessmentEvidence"),
+    "automation": ("DriftIsolation", "SwaViewer", "AutomationCaddyPublisher", "TargetGuardEntrypoints",
+                   "JobBoundAssessment", "RecommendationDiscovery", "CustomTests",
+                   "ApprovedCustomHealth", "ApprovedCustomRunbook", "DriftInputs",
+                   "ApprovedDriftHealth", "AutomationDriftConcurrency"),
     "ado": ("DriftRun", "DriftInputs", "DriftIsolation", "DriftOutputScope", "CustomTests", "CustomPipeline"),
 }
 
@@ -83,26 +89,75 @@ def verify_swa(reference, checkout, manifest, revision_field, vendor, *,
     print(f"{manifest}: {len(workload_files)} workload files match Reference {SWA_REVISION}", flush=True)
 
 
-def run_pester(checkout, suites, *, test_directory="tests"):
+def run_pester(checkout, suites, *, test_directory="tests", load_module=None):
     paths = [str(checkout / test_directory / f"{suite}.Tests.ps1") for suite in suites]
+    for path in paths:
+        if not Path(path).is_file():
+            raise ValueError(f"Missing required Pester fixture: {path}")
     literals = ", ".join("'" + path.replace("'", "''") + "'" for path in paths)
+    prelude = ""
+    if load_module:
+        module_path = str(checkout / load_module).replace("'", "''")
+        prelude = f"Import-Module -Name '{module_path}' -ErrorAction Stop; "
     command = (
         "$ErrorActionPreference='Stop'; Import-Module Pester -RequiredVersion 6.2.0; "
-        f"$c=New-PesterConfiguration; $c.Run.Path=@({literals}); "
+        f"{prelude}$paths=@({literals}); $c=New-PesterConfiguration; $c.Run.Path=$paths; "
         "$c.Run.PassThru=$true; $result=Invoke-Pester -Configuration $c; "
         "if ($result.Result -ne 'Passed' -or $result.PassedCount -eq 0 -or "
         "$result.FailedCount -or $result.FailedBlocksCount -or $result.FailedContainersCount -or "
-        "$result.SkippedCount -or $result.NotRunCount -or $result.InconclusiveCount) { exit 1 }"
+        "$result.SkippedCount -or $result.NotRunCount -or $result.InconclusiveCount) { exit 1 }; "
+        "foreach ($path in $paths) { "
+        "if (-not ($result.Containers | Where-Object { $_.Item.FullName -ceq $path -and $_.PassedCount -gt 0 })) "
+        "{ throw \"No passing tests in required fixture: $path\" } }"
     )
     with tempfile.TemporaryDirectory(prefix="maester-migration-pester-") as scratch:
         subprocess.run(["pwsh", "-NoLogo", "-NoProfile", "-Command", command], cwd=scratch, check=True)
+
+
+def verify_automation_caddy_foundation(checkout):
+    source = checkout / "infra/viewer/caddy-foundation.bicep"
+    arm = json.loads(subprocess.check_output(
+        [os.environ["BICEP_CLI_PATH"], "build", str(source), "--no-restore", "--stdout"],
+        cwd=checkout,
+    ))
+    containers = [resource for resource in arm["resources"]
+                  if resource["type"] == "Microsoft.Storage/storageAccounts/blobServices/containers"]
+    if len(containers) != 1:
+        raise ValueError("Expected one Automation Caddy projection container")
+    public_access = containers[0]["properties"]["publicAccess"]
+    for binding in ("expectedPublisherPrincipalId", "tenantId", "StorageAccountName",
+                    "isEncrypted", "allowBlobPublicAccess", "allowSharedKeyAccess"):
+        if not isinstance(public_access, str) or binding not in public_access:
+            raise ValueError(f"Automation Caddy projection creation is missing {binding}")
+    print("Automation Caddy foundation binds the reviewed publisher before container creation", flush=True)
+
+
+def run_locked_qualification(checkouts, packages):
+    cases = (
+        ("automation", "tests/Invoke-AutomationLockedReadCompatibility.ps1", ()),
+        ("container", "tests/Invoke-Maester300EvidenceQualification.ps1", ()),
+        ("ado", "tests/qualification/Invoke-Maester300Pilot.ps1", ("-VerifyRollback",)),
+        ("ado", "tests/qualification/Invoke-Maester300Pilot.ps1", None),
+    )
+    for name, script, args in cases:
+        print(f"{name}: replaying {script} using locked archives", flush=True)
+        with tempfile.TemporaryDirectory(prefix="maester-migration-locked-") as scratch:
+            options = args if args is not None else ("-OutputDirectory", str(Path(scratch) / "pilot"))
+            subprocess.run(
+                ["pwsh", "-NoLogo", "-NoProfile", "-NonInteractive", "-File",
+                 str(checkouts[name] / script), "-PackageDirectory", str(packages), *options],
+                cwd=scratch, check=True,
+            )
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     for name in REVISIONS:
         parser.add_argument(f"--{name}", type=Path, required=True)
-    checkouts = {name: path.resolve() for name, path in vars(parser.parse_args()).items()}
+    parser.add_argument("--package-directory", type=Path,
+                        help="also replay locked-package fixtures using local archives")
+    args = parser.parse_args()
+    checkouts = {name: getattr(args, name).resolve() for name in REVISIONS}
     for name, checkout in checkouts.items():
         verify_checkout(name, checkout)
     verify_swa(checkouts["reference"], checkouts["function"], "viewer/swa-source.json",
@@ -115,13 +170,20 @@ def main():
                repository_field="sourceRepository")
     for name, suites in PESTER_TESTS.items():
         print(f"{name}: verifying reviewed fixtures at {REVISIONS[name]}", flush=True)
-        run_pester(checkouts[name], suites)
+        # The Container drift fixture extracts a runner block below this import.
+        module = "scripts/Maester.AssessmentEvidence.psm1" if name == "container" else None
+        run_pester(checkouts[name], suites, load_module=module)
     run_pester(checkouts["container"], ("ViewerAuth", "ViewerHostStage", "ViewerPrivateFoundation",
                                        "ViewerRunner", "ViewerStageReceipt"), test_directory="viewer/tests")
     subprocess.run(["node", "--test", "tests/SwaPublisher.test.cjs", "tests/SwaPublisherLifecycle.test.cjs"],
                    cwd=checkouts["container"], check=True)
     subprocess.run(["node", "--test", "tests/SwaViewer.test.cjs"],
                    cwd=checkouts["automation"], check=True)
+    verify_automation_caddy_foundation(checkouts["automation"])
+    if args.package_directory:
+        run_locked_qualification(checkouts, args.package_directory.resolve(strict=True))
+    else:
+        print("Locked-package fixtures require --package-directory.", flush=True)
 
 
 if __name__ == "__main__":

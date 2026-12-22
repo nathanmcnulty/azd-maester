@@ -80,5 +80,17 @@ class VendorInventoryTests(unittest.TestCase):
         )
 
 
+class RequiredSuiteTests(unittest.TestCase):
+    def test_missing_required_fixture_fails_before_launch(self):
+        with tempfile.TemporaryDirectory() as scratch:
+            checkout = Path(scratch)
+            (checkout / "tests").mkdir()
+            (checkout / "tests/Present.Tests.ps1").touch()
+            with patch.object(VERIFIER.subprocess, "run") as launch:
+                with self.assertRaisesRegex(ValueError, r"Missing\.Tests\.ps1"):
+                    VERIFIER.run_pester(checkout, ("Present", "Missing"))
+                launch.assert_not_called()
+
+
 if __name__ == "__main__":
     unittest.main()
