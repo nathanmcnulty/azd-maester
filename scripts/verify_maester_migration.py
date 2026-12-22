@@ -12,7 +12,7 @@ from pathlib import Path
 
 REVISIONS = {
     "reference": "f75d7fb57b64eefb0ede96f9ae849279739d50e7",
-    "function": "fb37f2ec4dcac6350f5a230f197e69b66f7d0f30",
+    "function": "f81b88022025e3b92ea533b28b17eead06d1c79a",
     "container": "c84efd88e7d112e6816f43377d01a11b58ee21dc",
     "automation": "147eb53c941d3207289f15dde99de6db83704e6e",
     "ado": "300df424f217619fe8e827fd57cbd54e587135c9",
@@ -23,7 +23,7 @@ SWA_REPOSITORY = "https://github.com/nathanmcnulty/azd-reference"
 PESTER_TESTS = {
     "function": ("SwaPublisher", "SwaLifecycle", "DriftIsolation", "DriftInputs",
                  "FunctionValidation", "CustomTests", "FunctionPackageLinks",
-                 "PackagePortability", "ValidationReceipt"),
+                 "PackagePortability", "PackageFailure", "ValidationReceipt"),
     "container": ("CustomTests", "DriftRun", "DriftInputs", "DriftIsolation", "ApprovedDriftStaging",
                   "AssessmentEvidence"),
     "automation": ("DriftIsolation", "SwaViewer", "AutomationCaddyPublisher", "TargetGuardEntrypoints",
@@ -134,18 +134,19 @@ def verify_automation_caddy_foundation(checkout):
 
 def run_locked_qualification(checkouts, packages):
     cases = (
-        ("automation", "tests/Invoke-AutomationLockedReadCompatibility.ps1", ()),
-        ("container", "tests/Invoke-Maester300EvidenceQualification.ps1", ()),
-        ("ado", "tests/qualification/Invoke-Maester300Pilot.ps1", ("-VerifyRollback",)),
-        ("ado", "tests/qualification/Invoke-Maester300Pilot.ps1", None),
+        ("function", "tests/Invoke-FunctionInspectablePackageCompatibility.ps1", "-ModulePackageDirectory", ()),
+        ("automation", "tests/Invoke-AutomationLockedReadCompatibility.ps1", "-PackageDirectory", ()),
+        ("container", "tests/Invoke-Maester300EvidenceQualification.ps1", "-PackageDirectory", ()),
+        ("ado", "tests/qualification/Invoke-Maester300Pilot.ps1", "-PackageDirectory", ("-VerifyRollback",)),
+        ("ado", "tests/qualification/Invoke-Maester300Pilot.ps1", "-PackageDirectory", None),
     )
-    for name, script, args in cases:
+    for name, script, package_parameter, args in cases:
         print(f"{name}: replaying {script} using locked archives", flush=True)
         with tempfile.TemporaryDirectory(prefix="maester-migration-locked-") as scratch:
             options = args if args is not None else ("-OutputDirectory", str(Path(scratch) / "pilot"))
             subprocess.run(
                 ["pwsh", "-NoLogo", "-NoProfile", "-NonInteractive", "-File",
-                 str(checkouts[name] / script), "-PackageDirectory", str(packages), *options],
+                 str(checkouts[name] / script), package_parameter, str(packages), *options],
                 cwd=scratch, check=True,
             )
 

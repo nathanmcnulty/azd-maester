@@ -22,7 +22,7 @@ ingress, rollback and cleanup. Azure DevOps is outside the viewer issues' scope.
 | Host | Drift source | Custom-test source and native gate |
 | --- | --- | --- |
 | Container Apps Job | Default-off adapter on main with the execution guard from [merged #82](https://github.com/nathanmcnulty/azd-maester-containerappjob/pull/82). [Merged #89](https://github.com/nathanmcnulty/azd-maester-containerappjob/pull/89) verifies both manifest digests and owned cleanup in a standalone offline staging command. The stock launcher still refuses drift arguments. [Native #44](https://github.com/nathanmcnulty/azd-maester-containerappjob/issues/44) remains open. | Approved package and image-context checks on main. [Source #41](https://github.com/nathanmcnulty/azd-maester-containerappjob/issues/41) is closed. [Native #47](https://github.com/nathanmcnulty/azd-maester-containerappjob/issues/47) is open with a genuine locked 2.3 offline execution receipt. |
-| Function App | The default runner isolates drift. [#56](https://github.com/nathanmcnulty/azd-maester-functionapp/pull/56) reached main through [merged #63](https://github.com/nathanmcnulty/azd-maester-functionapp/pull/63). The opt-in validation path requires the exact approved Maester 2.2 package and uses a create-only archive. [Native #42](https://github.com/nathanmcnulty/azd-maester-functionapp/issues/42) remains open. | The approved package source is on main via [merged #55](https://github.com/nathanmcnulty/azd-maester-functionapp/pull/55). The combined follow-up preserves the separate modes. [Merged #82](https://github.com/nathanmcnulty/azd-maester-functionapp/pull/82) rejects linked package inputs and ambiguous validation receipts. [Source #35](https://github.com/nathanmcnulty/azd-maester-functionapp/issues/35) is closed. [Native #41](https://github.com/nathanmcnulty/azd-maester-functionapp/issues/41) is open. |
+| Function App | The default runner isolates drift. [#56](https://github.com/nathanmcnulty/azd-maester-functionapp/pull/56) reached main through [merged #63](https://github.com/nathanmcnulty/azd-maester-functionapp/pull/63). The opt-in validation path requires the exact approved Maester 2.2 package and uses a create-only archive. [Native #42](https://github.com/nathanmcnulty/azd-maester-functionapp/issues/42) remains open. | The approved package source is on main via [merged #55](https://github.com/nathanmcnulty/azd-maester-functionapp/pull/55). The combined follow-up preserves the separate modes. [Merged #82](https://github.com/nathanmcnulty/azd-maester-functionapp/pull/82) rejects linked package inputs and ambiguous validation receipts. The offline FC1 and B1 ZIP and manifest builder is on main via [#83](https://github.com/nathanmcnulty/azd-maester-functionapp/pull/83). [#84](https://github.com/nathanmcnulty/azd-maester-functionapp/pull/84) preserves upload intent when the provider response is ambiguous. [Source #35](https://github.com/nathanmcnulty/azd-maester-functionapp/issues/35) is closed. [Native #41](https://github.com/nathanmcnulty/azd-maester-functionapp/issues/41) is open. |
 | Azure Automation | The default runner isolates drift. [Merged #61](https://github.com/nathanmcnulty/azd-maester-azureautomation/pull/61) adds a separate unscheduled approved-drift runbook. [Merged #84](https://github.com/nathanmcnulty/azd-maester-azureautomation/pull/84) fixes What-If discovery and target bindings in the ordinary-runner path, independently of #61. | [Merged #60](https://github.com/nathanmcnulty/azd-maester-azureautomation/pull/60) adds offline rendering and a separate manual runbook for approved custom packages. [Source #35](https://github.com/nathanmcnulty/azd-maester-azureautomation/issues/35) is closed. [Native #41](https://github.com/nathanmcnulty/azd-maester-azureautomation/issues/41) is open. |
 | Azure DevOps | Default-off runner adapter on main. [Draft #26](https://github.com/nathanmcnulty/azd-maester-azuredevops/pull/26) tracks the manual pipeline inputs. | [Merged #51](https://github.com/nathanmcnulty/azd-maester-azuredevops/pull/51) adds approved package selection to the runner and pipeline. [Source #31](https://github.com/nathanmcnulty/azd-maester-azuredevops/issues/31) is closed. [Native #35](https://github.com/nathanmcnulty/azd-maester-azuredevops/issues/35) is open. |
 
@@ -66,18 +66,20 @@ Container Caddy stage, authentication, receipt and runner tests, Automation Cadd
 and preprovision guards, and the reviewed custom-package tests in Container,
 Function and Azure DevOps. Drift fixtures include the Container offline staging
 command and the Function validation entrypoint. Each named Pester file must
-execute a passing case. The Function package link, ZIP portability and
+execute a passing case. The Function package link, ZIP portability, submission failure and
 validation receipt suites also run. The Container drift isolation fixture
 extracts the runner block below its module import. The verifier preloads the
 same assessment-evidence module from the pinned checkout before running it.
 
 Pass `--package-directory /path/to/archives` in a network-isolated process to
-also exercise the Automation locked 2.2.0 What-If and target read fixtures, the
+also independently build and verify the Function FC1 and B1 ZIPs and manifests,
+exercise the Automation locked 2.2.0 What-If and target read fixtures, the
 Container opt-in 3.0.0 evidence gate, and the Azure DevOps 3.0.0 raw NUnit3
 pilot and 2.2.0 rollback import. Stage the archives required by the upstream
 harnesses, including the Container's pinned PowerShell 7.6.6 Linux x64 tarball
 and its locked dependencies. The upstream harnesses verify hashes before use.
-Native activation, image builds and provider qualification remain separate.
+The Function fixture rejects modified ZIPs and manifests offline. Native
+activation, image builds and provider qualification remain separate.
 
 Run the inventory regressions from the catalog checkout.
 
