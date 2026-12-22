@@ -80,6 +80,8 @@
         "https://github.com/nathanmcnulty/azd-maester-azuredevops/blob/main/docs/backlog.json",
         "https://github.com/nathanmcnulty/azd-maester-azuredevops/pull/18",
         "https://github.com/nathanmcnulty/azd-maester/issues/12",
+        "https://github.com/nathanmcnulty/azd-maester/pull/81",
+        "https://github.com/nathanmcnulty/azd-maester-azuredevops/issues/34#issuecomment-7910190767",
         "https://github.com/nathanmcnulty/azd-maester/issues/13",
         "https://github.com/nathanmcnulty/azd-maester/issues/14",
         "https://github.com/nathanmcnulty/azd-maester/issues/15"
@@ -87,7 +89,8 @@
       "evidence": [
         "At exact base 9c86e879f43de090f6fbee0fbb5f35ecbc83c374, README.md maps each retained legacy folder to its canonical standalone repository, host backlog, standalone azd init source and accurate legacy folder command. Read-only GitHub metadata confirmed all four hosts are unarchived with main as the default branch, each README names the documented azd init source, and each docs/backlog.json exists.",
         "The repository root remains non-deployable: azure.yaml routes preup and preprovision through scripts/Run-AzdRootGuard.ps1, and a focused offline invocation rejected the root while printing all four retained folder commands. No folder was removed or archived.",
-        "Issues #12 through #15 remain open. Standalone Azure DevOps PR #18 merged as 6d1930742b93b16dfaf61bc0ceb8f215f6eff5f4 and only repairs repository staging when TEMP is absent with focused cleanup tests; this documentation does not close those issues or claim a future Reference wizard correction or standalone consumer update.",
+        "At the original inventory, issues #12 through #15 were open. Standalone Azure DevOps PR #18 merged as 6d1930742b93b16dfaf61bc0ceb8f215f6eff5f4 and only repairs repository staging when TEMP is absent with focused cleanup tests; this documentation does not close those issues or claim a future Reference wizard correction or standalone consumer update.",
+        "Catalog #81 merged retained publication and receipt-bound teardown in 3733fe6028213ec1ef04387c34c87980725f7b3a. Standalone #34 closed with native publication, checkout, replay and cleanup evidence at 17e728163430dfc99f24ef6580f813ba09baeff9. Catalog #12 remains open for native qualification of the retained hooks.",
         "Registered offline validation passed 124/124 Pester tests, four Bicep builds and repository-wide PowerShell parsing. Focused mapping checks verified the four standalone links, default branches, README sources and host backlogs. Only README.md and canonical/generated backlog documentation changed; no runtime, deployment, authentication, cloud, publication or cleanup action occurred."
       ],
       "blocker": null,
