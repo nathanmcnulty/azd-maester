@@ -1,5 +1,6 @@
 #Requires -Version 7.6
 BeforeAll {
+    Import-Module (Join-Path $PSScriptRoot '../scripts/Maester.AssessmentEvidence.psm1') -Force -ErrorAction Stop
     $script:runner = Get-Content (Join-Path $PSScriptRoot '../scripts/Invoke-MaesterContainerJob.ps1') -Raw
     $start = $script:runner.IndexOf('Write-Output "Running Invoke-Maester')
     $end = $script:runner.IndexOf("Write-Output 'Invoke-Maester execution completed.'", $start)
@@ -9,6 +10,8 @@ BeforeAll {
     $script:originalMarker = [Environment]::GetEnvironmentVariable('DRIFT_TEST_MARKER', 'Process')
 
     function Invoke-Maester {
+        [CmdletBinding()]
+        param()
         $script:observedDriftRoot = [Environment]::GetEnvironmentVariable('MAESTER_FOLDER_DRIFT', 'Process')
         if ($script:throwDuringRun) { throw 'controlled Maester failure' }
     }

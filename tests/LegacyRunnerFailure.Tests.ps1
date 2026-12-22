@@ -75,6 +75,7 @@ __GATE_SETUP__
 }
 $tempRoot = $env:RUNNER_TEST_TEMP_ROOT
 $testsPath = Join-Path $tempRoot 'tests'
+$maesterModule = @{ ModuleBase = $tempRoot }
 $junitPath = Join-Path $tempRoot 'pester-junit.xml'
 $outputHtmlPath = Join-Path $tempRoot 'assessment.html'
 $StorageAccountName = $env:RUNNER_TEST_STORAGE
@@ -82,14 +83,19 @@ $ExportContainer = 'archive'
 $DashboardContainer = 'latest'
 function Write-Step { param([string] $Message) }
 function Invoke-Maester {
+  [CmdletBinding()]
   param($Path,$OutputFolder,$OutputFolderFileName,$PassThru,$NonInteractive,$DisableTelemetry,$SkipVersionCheck,
     $PesterConfiguration,$MailRecipient,$MailUserId,$MailTestResultsUri)
   if ($env:RUNNER_TEST_MODE -eq 'throw') { throw 'simulated execution failure' }
   if ($env:RUNNER_TEST_MODE -eq 'emitted-error') { Write-Error 'simulated emitted error' }
+  if ($env:RUNNER_TEST_MODE -eq 'emergency-lookup-denied') {
+    Write-Verbose 'MT.1024: could not resolve emergency access accounts, evaluating recommendation without break-glass exclusion. synthetic-private-diagnostic'
+  }
   if ($env:RUNNER_TEST_MODE -eq 'handled-error') {
+    Write-Verbose 'unrelated-private-verbose-fixture'
     try { Write-Error 'simulated internally handled error' -ErrorAction Stop } catch {}
   }
-  if ($env:RUNNER_TEST_MODE -in @('result','invalid-counts','emitted-error','handled-error','engine-missing','required-skipped')) {
+  if ($env:RUNNER_TEST_MODE -in @('result','invalid-counts','emitted-error','handled-error','emergency-lookup-denied','engine-missing','required-skipped')) {
     $name = if ($strictAssessment) { 'assessment.html' } else { 'report.html' }
     Set-Content -LiteralPath (Join-Path $tempRoot $name) -Value '<html>security finding</html>'
     if ($strictAssessment) {
@@ -205,12 +211,13 @@ function Set-BlobContent {
     $output = & pwsh -NoProfile -File $harnessPath 2>&1
     $LASTEXITCODE | Should -Be 0
     @($output) -join "`n" | Should -Match 'RUNNER_SUCCESS'
+    @($output) -join "`n" | Should -Not -Match 'unrelated-private-verbose-fixture'
     Test-Path -LiteralPath (Join-Path $env:RUNNER_TEST_TEMP_ROOT 'archive-attempted') | Should -BeTrue
     Test-Path -LiteralPath (Join-Path $env:RUNNER_TEST_TEMP_ROOT 'latest-attempted') | Should -BeTrue
   }
 
   It 'does not claim, send, or publish for <mode> with mail configured' -ForEach @(
-    @{mode='emitted-error'}, @{mode='invalid-counts'}, @{mode='engine-missing'}, @{mode='required-skipped'}
+    @{mode='emitted-error'}, @{mode='emergency-lookup-denied'}, @{mode='invalid-counts'}, @{mode='engine-missing'}, @{mode='required-skipped'}
   ) {
     $env:RUNNER_TEST_TEMP_ROOT = Join-Path $TestDrive "mail-$mode"
     $env:RUNNER_TEST_MODE = $mode
@@ -222,6 +229,11 @@ function Set-BlobContent {
       $output = & pwsh -NoProfile -File $harnessPath 2>&1
       $LASTEXITCODE | Should -Be 1 -Because ($output -join "`n")
       @(Get-ChildItem $env:RUNNER_TEST_TEMP_ROOT -Filter '*-attempted').Count | Should -Be 0
+      if ($mode -ceq 'emergency-lookup-denied') {
+        Test-Path -LiteralPath (Join-Path $env:RUNNER_TEST_TEMP_ROOT 'assessment.html') | Should -BeTrue
+        ($output -join "`n") | Should -Match 'assessment.emergencyAccountLookupUnverified'
+        ($output -join "`n") | Should -Not -Match 'synthetic-private-diagnostic|RUNNER_SUCCESS'
+      }
     } finally { $env:RUNNER_TEST_MAIL = $null }
   }
 
