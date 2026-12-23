@@ -12,10 +12,10 @@ from pathlib import Path
 
 REVISIONS = {
     "reference": "f75d7fb57b64eefb0ede96f9ae849279739d50e7",
-    "function": "f81b88022025e3b92ea533b28b17eead06d1c79a",
+    "function": "8eca205ed1d5e7505abe101970b395ca0f81d1d1",
     "container": "c84efd88e7d112e6816f43377d01a11b58ee21dc",
     "automation": "147eb53c941d3207289f15dde99de6db83704e6e",
-    "ado": "300df424f217619fe8e827fd57cbd54e587135c9",
+    "ado": "6fd397199db3473f54d29a03f9e27a0e0fd77155",
 }
 SWA_REVISION = "d64d4d66143e1b71866fd312bdd916f6786e4958"
 SWA_SOURCE = "examples/swa-report-viewer"
@@ -23,7 +23,7 @@ SWA_REPOSITORY = "https://github.com/nathanmcnulty/azd-reference"
 PESTER_TESTS = {
     "function": ("SwaPublisher", "SwaLifecycle", "DriftIsolation", "DriftInputs",
                  "FunctionValidation", "CustomTests", "FunctionPackageLinks",
-                 "PackagePortability", "PackageFailure", "ValidationReceipt"),
+                 "PackagePortability", "PackageFailure", "ValidationReceipt", "TargetGuardEntrypoints"),
     "container": ("CustomTests", "DriftRun", "DriftInputs", "DriftIsolation", "ApprovedDriftStaging",
                   "AssessmentEvidence"),
     "automation": ("DriftIsolation", "SwaViewer", "AutomationCaddyPublisher", "TargetGuardEntrypoints",
@@ -146,6 +146,7 @@ def verify_automation_caddy_foundation(checkout):
 def run_locked_qualification(checkouts, packages):
     cases = (
         ("function", "tests/Invoke-FunctionInspectablePackageCompatibility.ps1", "-ModulePackageDirectory", ()),
+        ("function", "tests/Invoke-PreparedFunctionDeploymentCompatibility.ps1", "-ModulePackageDirectory", ()),
         ("automation", "tests/Invoke-AutomationLockedReadCompatibility.ps1", "-PackageDirectory", ()),
         ("container", "tests/Invoke-Maester300EvidenceQualification.ps1", "-PackageDirectory", ()),
         ("ado", "tests/qualification/Invoke-Maester300Pilot.ps1", "-PackageDirectory", ("-VerifyRollback",)),

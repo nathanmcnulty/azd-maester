@@ -79,8 +79,19 @@ Container opt-in 3.0.0 evidence gate, and the Azure DevOps 3.0.0 raw NUnit3
 pilot and 2.2.0 rollback import. Stage the archives required by the upstream
 harnesses, including the Container's pinned PowerShell 7.6.6 Linux x64 tarball
 and its locked dependencies. The upstream harnesses verify hashes before use.
-The Function fixture rejects modified ZIPs and manifests offline. Native
-activation, image builds and provider qualification remain separate.
+The Function fixture rejects modified ZIPs and manifests offline. The prepared-package fixture runs the actual Function deployment entrypoint
+against an inert CLI. It checks the approved FC1 and B1 bytes, ZIP submission
+intent, worker identity setting intent, and refusal for stale, modified, or
+mismatched inputs. Target guard cases cover confirmed, ambiguous, and changed
+setting readbacks. [Function #87](https://github.com/nathanmcnulty/azd-maester-functionapp/pull/87)
+and [#89](https://github.com/nathanmcnulty/azd-maester-functionapp/pull/89) provide
+these fixtures. The retained migration scope excludes the standalone legacy
+predown change in Function #88.
+
+The Azure DevOps drift-output fixture also exercises the physical workspace
+boundary for aliased paths from
+[Azure DevOps #78](https://github.com/nathanmcnulty/azd-maester-azuredevops/pull/78).
+Native activation, image builds and provider qualification remain separate.
 
 Run the inventory regressions from the catalog checkout.
 
