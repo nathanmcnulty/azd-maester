@@ -131,3 +131,28 @@ Describe 'Maester assessment integrity independently of compliance' {
     { Get-MaesterAssessmentEvidence -Output $result -JunitPath $junit -TestsPath $testsPath -ReportPath $report } | Should -Throw '*junitErrors*'
   }
 }
+
+Describe 'Private MT.1024 suite preparation' {
+  BeforeEach {
+    $root = Join-Path $TestDrive 'source'
+    $folder = New-Item -ItemType Directory -Path "$root/Maester/Entra" -Force
+    $member = Join-Path $folder 'Test-EntraRecommendations.Tests.ps1'
+    Set-Content $member 'unrecognized wrapper'
+  }
+
+  It 'refuses to run the bundled recommendation in place when the MDI stage is unavailable' {
+    { New-Maester230AdoAssessmentSuite -TestsPath $root } | Should -Throw '*assessment.recommendationStageMissing*'
+    (Get-Content $member) | Should -BeExactly 'unrecognized wrapper'
+  }
+
+  It 'rejects a changed recommendation and removes the private stage' {
+    $stage = Join-Path $TestDrive 'stage'
+    Copy-Item $root $stage -Recurse
+    Mock New-Maester230AssessmentSuite -ModuleName Maester.AssessmentEvidence {
+      [pscustomobject]@{Root=$stage; TestsPath=$stage}
+    }
+    { New-Maester230AdoAssessmentSuite -TestsPath $root } | Should -Throw '*assessment.recommendationSourceUnrecognized*'
+    Test-Path $stage | Should -BeFalse
+    (Get-Content $member) | Should -BeExactly 'unrecognized wrapper'
+  }
+}

@@ -896,7 +896,7 @@ try {
   $assessmentGraphErrors = @()
   $previousDriftRoot = [Environment]::GetEnvironmentVariable('MAESTER_FOLDER_DRIFT', 'Process')
   try {
-    $assessmentSuite = New-Maester230AssessmentSuite -TestsPath $testsRoot
+    $assessmentSuite = New-Maester230AdoAssessmentSuite -TestsPath $testsRoot
     if ($assessmentSuite) {
       $testsRoot = $assessmentSuite.TestsPath
       $maesterInvokeParameters.Path = $testsRoot
