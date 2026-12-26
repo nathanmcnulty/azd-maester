@@ -30,22 +30,47 @@ function Get-AzCliAccessToken { 'offline-only' }
 function Get-MaesterSetupScopes { @() }
 function Assert-GraphAccess {}
 function Get-MaesterGraphSetupClientId { $global:AdoPublication.Values.MAESTER_SETUP_CLIENT_ID }
-function Invoke-GraphRestRequest { @{ id = '22222222-2222-4222-8222-222222222222'; userPrincipalName = 'operator@example.test' } }
+function Invoke-GraphRestRequest {
+  param($Method, $Uri)
+  if ($Method -ne 'GET') { throw "Unexpected Graph write $Method $Uri" }
+  $s = $global:AdoPublication
+  switch -Wildcard ($Uri) {
+    '*/me?*' { return @{ id='22222222-2222-4222-8222-222222222222'; userPrincipalName='operator@example.test' } }
+    '*/applications/*/federatedIdentityCredentials?*' { return [pscustomobject]@{ value=@($s.Federation) } }
+    '*/applications?*' { return [pscustomobject]@{ value=@($s.Application) } }
+    '*/appRoleAssignments?*' { return [pscustomobject]@{ value=@() } }
+    '*/roleManagement/directory/roleAssignments?*' { return [pscustomobject]@{ value=@() } }
+    '*/servicePrincipals?*' { return [pscustomobject]@{ value=@($s.Principal) } }
+    default { throw "Unexpected Graph read $Uri" }
+  }
+}
 '@ | Set-Content "$vendor/Maester-SetupHelpers.psm1"
   @'
-function Get-MaesterAdoIdentity { $global:AdoPublication.Identity }
 function Assert-MaesterAdoTokenOperator {}
 function Invoke-AdoRestMethod {
   param($Method, $Uri, $TenantId, $AccessToken, $Payload)
   $s = $global:AdoPublication
   $status = 200
   $request = if ($Payload) { $Payload | ConvertFrom-Json -AsHashtable }
-  if ($Uri -match '/git/repositories/([^/?]+)' -and $Matches[1] -cne $s.Identity.snapshot.repository.id) {
+  if ($Uri -match '/git/repositories/([^/?]+)' -and $Matches[1] -cne $s.Requested.id) {
     throw 'Unexpected repository request.'
   }
   if ($Method -ne 'GET') { $s.Writes.Add([pscustomobject]@{ Method=$Method; Uri=$Uri; Body=$request }) }
-  $base = $s.Identity.snapshot
-  if ($Uri -like '*/refs?*') {
+  $root = "https://dev.azure.com/org/$($s.Project.id)/_apis"
+  if ($Uri -like '*/_apis/connectionData?*') {
+    $body = @{ instanceId=$s.OrganizationId }
+  } elseif ($Uri -like '*/_apis/projects/project?*') {
+    $body = $s.Project
+  } elseif ($Uri -ceq "$root/git/repositories?api-version=7.1") {
+    if ($Method -eq 'GET') {
+      $body = @{ value=$s.Repositories }
+    } elseif ($Method -eq 'POST' -and $request.name -ceq $s.Requested.name -and $request.project.id -ceq $s.Project.id) {
+      $s.Repositories += $s.Requested
+      $body = $s.Requested
+    } else { throw 'Unexpected repository creation.' }
+  } elseif ($Uri -ceq "$root/serviceendpoint/endpoints?endpointNames=endpoint&api-version=7.1") {
+    $body = @{ value=@($s.Endpoint) }
+  } elseif ($Uri -like '*/refs?*') {
     $body = @{ value = @() }
     if ($s.Commit) { $body.value += @{ name = 'refs/heads/main'; objectId = $s.Commit } }
     if ($s.ForeignBranch -and $Uri -notmatch 'filter=') { $body.value += @{ name = 'refs/heads/other'; objectId = 'b' * 40 } }
@@ -69,14 +94,14 @@ function Invoke-AdoRestMethod {
     }
     $ref = $request.refUpdates[0]
     $s.Commit = 'a' * 40
-    $ackRepository = if ($s.PushReceiptRepository) { $s.PushReceiptRepository } else { $base.repository.id }
+    $ackRepository = if ($s.PushReceiptRepository) { $s.PushReceiptRepository } else { $s.Requested.id }
     $body = @{ refUpdates = @(@{ repositoryId=$ackRepository; name=$ref.name; oldObjectId=$ref.oldObjectId; newObjectId=$s.Commit }) }
   } elseif ($Uri -like '*/_apis/pipelines?*' -and $Method -eq 'POST') {
     $s.Definition = $s.NewDefinition
     $body = @{ id = $s.Definition.id }
   } elseif ($Uri -match '/pipelinePermissions/(repository|endpoint)/([^?]+)') {
     $kind = $Matches[1]; $id = $Matches[2]
-    $expected = if ($kind -eq 'repository') { "$($base.project.id).$($base.repository.id)" } else { $base.endpoint.id }
+    $expected = if ($kind -eq 'repository') { "$($s.Project.id).$($s.Requested.id)" } else { $s.Endpoint.id }
     if ($id -cne $expected) { throw 'Unexpected resource authorization identifier.' }
     $body = $s.Permissions[$kind]
     if ($Method -eq 'PATCH') {
@@ -86,7 +111,7 @@ function Invoke-AdoRestMethod {
   } else { throw "Unexpected offline request $Method $Uri" }
   [pscustomobject]@{ StatusCode=$status; Content=($body | ConvertTo-Json -Depth 30 -Compress); ContinuationToken=$null }
 }
-Export-ModuleMember -Function Get-MaesterAdoIdentity, Assert-MaesterAdoTokenOperator
+Export-ModuleMember -Function Assert-MaesterAdoTokenOperator
 '@ | Add-Content "$scripts/Maester-AdoBootstrap.psm1"
   $setup = Join-Path $scripts 'Run-AzdPostProvision.ps1'
 }
@@ -102,14 +127,32 @@ Describe 'Retained postprovision publication caller' {
       AZDO_ORGANIZATION='org'; AZDO_PROJECT='project'; AZDO_REPOSITORY='repo'
       AZDO_PIPELINE_NAME='pipeline'; AZDO_SERVICE_CONNECTION_NAME='endpoint'
     }
+    # Keep the real bootstrap, repository selection and identity readback in the caller.
+    $organization = '88888888-8888-4888-8888-888888888888'
+    $projectInfo = @{ id=$project; name='project'; state='wellFormed' }
+    $requested = @{ id=$repo; name='repo'; project=$projectInfo; remoteUrl='https://dev.azure.com/org/project/_git/repo'; defaultBranch='' }
+    $appId = '99999999-9999-4999-8999-999999999999'
+    $issuer = "https://vstoken.dev.azure.com/$organization"
+    $subject = 'sc://org/project/endpoint'
     $global:AdoPublication = @{
       Values=$values; Writes=[Collections.Generic.List[object]]::new(); ReceiptWrites=[Collections.Generic.List[object]]::new()
-      Identity=@{snapshot=@{
-        organization=@{id='88888888-8888-4888-8888-888888888888'}; project=@{id=$project}
-        repository=@{id=$repo; remoteUrl='https://dev.azure.com/org/project/_git/repo'; defaultBranch=''}
-        endpoint=@{id=$endpoint}; application=@{appId='99999999-9999-4999-8999-999999999999'}
-        root="https://dev.azure.com/org/$project/_apis"
-      }; principalId='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'}
+      OrganizationId=$organization; Project=$projectInfo; Requested=$requested; Repositories=@($requested)
+      Endpoint=@{
+        id=$endpoint; name='endpoint'; type='AzureRM'; url='https://management.azure.com/'; isReady=$true; isShared=$false
+        data=@{subscriptionId=$values.AZURE_SUBSCRIPTION_ID; isDraft=$false}
+        serviceEndpointProjectReferences=@(@{projectReference=$projectInfo})
+        authorization=@{scheme='WorkloadIdentityFederation'; parameters=@{
+          tenantid=$values.AZURE_TENANT_ID; serviceprincipalid=$appId
+          scope="/subscriptions/$($values.AZURE_SUBSCRIPTION_ID)/resourceGroups/rg-fixture"
+          workloadIdentityFederationIssuer=$issuer; workloadIdentityFederationSubject=$subject
+        }}
+      }
+      Application=[pscustomobject]@{id='cccccccc-cccc-4ccc-8ccc-cccccccccccc'; appId=$appId; displayName='sc-app-maester-fixture'
+        signInAudience='AzureADMyOrg'; passwordCredentials=@(); keyCredentials=@()}
+      Principal=[pscustomobject]@{id='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'; appId=$appId; displayName='sc-app-maester-fixture'
+        servicePrincipalType='Application'; appOwnerOrganizationId=$values.AZURE_TENANT_ID; passwordCredentials=@(); keyCredentials=@()}
+      Federation=[pscustomobject]@{id='dddddddd-dddd-4ddd-8ddd-dddddddddddd'; name='ado-fixture'; issuer=$issuer
+        subject=$subject; audiences=@('api://AzureADTokenExchange')}
       Permissions=@{
         endpoint=@{resource=@{id=$endpoint;type='endpoint'};allPipelines=@{authorized=$false};pipelines=@(@{id=31;authorized=$true})}
         repository=@{resource=@{id="$project.$repo";type='repository'};allPipelines=@{authorized=$false};pipelines=@(@{id=31;authorized=$true})}
@@ -122,6 +165,90 @@ Describe 'Retained postprovision publication caller' {
   AfterAll {
     Get-Module -All | Where-Object { $_.Path -and $_.Path.StartsWith("$fixture$([IO.Path]::DirectorySeparatorChar)", [StringComparison]::Ordinal) } | Remove-Module -Force
     Remove-Variable AdoPublication -Scope Global -ErrorAction SilentlyContinue
+  }
+
+  Context 'Explicit repository selection beside an unrelated empty project repository' {
+    BeforeEach {
+      $s = $global:AdoPublication
+      $other = @{ id='eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee'; name='project'; project=$s.Project
+        remoteUrl='https://dev.azure.com/org/project/_git/project'; defaultBranch='' }
+      $s.Repositories = @($other)
+    }
+
+    It 'refuses to substitute the project repository when creation is disabled' {
+      $s.Values.AZDO_CREATE_REPO_IF_MISSING = 'false'
+      { & $setup -EnvironmentName fixture -Bootstrap } | Should -Throw '*repository creation is disabled*'
+      $s.Writes.Count | Should -Be 0
+      $s.ReceiptWrites.Count | Should -Be 0
+    }
+
+    It 'requires approval of the exact creation plan before writing' {
+      $s.Values.AZDO_CREATE_REPO_IF_MISSING = 'true'
+      { & $setup -EnvironmentName fixture -ApplyBootstrap -ApprovedBootstrapPlanHash ('0' * 64) } |
+        Should -Throw '*Bootstrap inventory changed*'
+      $s.Writes.Count | Should -Be 0
+      $s.ReceiptWrites.Count | Should -Be 0
+    }
+
+    It '<Action> the requested repository and binds only that ID through publication' -ForEach @(
+      @{ Action='reuses'; Create=$false }
+      @{ Action='creates'; Create=$true }
+    ) {
+      if (!$Create) { $s.Repositories += $s.Requested }
+      $s.Values.AZDO_CREATE_REPO_IF_MISSING = $Create.ToString().ToLowerInvariant()
+      $root = "https://dev.azure.com/org/$project/_apis"
+      $plan = & $setup -EnvironmentName fixture -Bootstrap
+      $s.Writes.Count | Should -Be 0
+      $s.ReceiptWrites.Count | Should -Be 0
+      if ($Create) {
+        $plan.details.inventory.repository | Should -BeNullOrEmpty
+        $plan.details.operations.Count | Should -Be 1
+        $plan.details.operations[0].kind | Should -BeExactly 'Repository'
+        $plan.details.operations[0].body.name | Should -BeExactly 'repo'
+        $plan.details.operations[0].body.project.id | Should -BeExactly $project
+      } else {
+        $plan.details.inventory.repository.id | Should -BeExactly $repo
+        $plan.details.operations.Count | Should -Be 0
+      }
+
+      $bootstrap = & $setup -EnvironmentName fixture -ApplyBootstrap -ApprovedBootstrapPlanHash $plan.planHash
+      $bootstrap.Snapshot.repository.id | Should -BeExactly $repo
+      $s.Values.AZDO_REPOSITORY_ID | Should -BeExactly $repo
+      $s.Writes.Count | Should -Be ([int]$Create)
+      if ($Create) {
+        $s.Writes[0].Method | Should -BeExactly 'POST'
+        $s.Writes[0].Uri | Should -BeExactly "$root/git/repositories?api-version=7.1"
+        $s.Values.AZDO_REPOSITORY_CREATED | Should -BeExactly 'true'
+      } else {
+        $s.Values.ContainsKey('AZDO_REPOSITORY_CREATED') | Should -BeFalse
+      }
+
+      $publication = & $setup -EnvironmentName fixture -PublishPipeline
+      $publication.details.repositoryId | Should -BeExactly $repo
+      $s.Writes.Count | Should -Be ([int]$Create)
+      $result = & $setup -EnvironmentName fixture -ApplyPublication -ApprovedPublicationPlanHash $publication.planHash
+      $result.Publication.Pushed | Should -BeTrue
+      $result.Pipeline.repositoryId | Should -BeExactly $repo
+      $s.Values.AZDO_PIPELINE_REPOSITORY_ID | Should -BeExactly $repo
+      $writes = @($s.Writes | Select-Object -Skip ([int]$Create))
+      $writes.Count | Should -Be 4
+      $writes[0].Method | Should -BeExactly 'POST'
+      $writes[0].Uri | Should -BeExactly "$root/git/repositories/$repo/pushes?api-version=7.1"
+      $writes[0].Body.refUpdates[0].oldObjectId | Should -BeExactly ('0' * 40)
+      $writes[1].Method | Should -BeExactly 'POST'
+      $writes[1].Uri | Should -BeExactly "$root/pipelines?api-version=7.1"
+      $writes[1].Body.configuration.repository.id | Should -BeExactly $repo
+      $writes[1].Body.configuration.path | Should -BeExactly 'azure-pipelines.yml'
+      $grants = @($writes | Where-Object Method -eq 'PATCH')
+      $grants.Count | Should -Be 2
+      $grants.Uri | Should -Contain "$root/pipelines/pipelinePermissions/repository/$project.$($repo)?api-version=7.1-preview.1"
+      $grants.Uri | Should -Contain "$root/pipelines/pipelinePermissions/endpoint/$($endpoint)?api-version=7.1-preview.1"
+      foreach ($grant in $grants) {
+        $grant.Body.pipelines.Count | Should -Be 1
+        $grant.Body.pipelines[0].id | Should -Be $result.Pipeline.id
+      }
+      @($publication.details, $s.Writes, $s.ReceiptWrites) | ConvertTo-Json -Depth 30 | Should -Not -Match $other.id
+    }
   }
 
   It 'rejects a nonempty repository missing the approved branch before any writes' {
