@@ -44,8 +44,17 @@ default package pins and native criteria in place.
 Use clean local checkouts at the exact revisions recorded by
 [`verify_maester_migration.py`](../scripts/verify_maester_migration.py).
 The Reference checkout must contain the historical SWA pin as a local Git
-object. Run the verifier on Linux for the package and ACL fixtures. The maintained fixtures require PowerShell 7.6, Pester 6.2.0, Node.js
-22 or later and Bicep 0.46.1. Set `BICEP_CLI_PATH` to the reviewed Bicep binary
+object. Run the verifier on Linux for the package and ACL fixtures.
+
+Use the latest **Node.js 26.x LTS** patch on `PATH` (tested with 26.15.1).
+CI reads [`.nvmrc`](../.nvmrc). With nvm, run `nvm install` from the catalog
+root before going offline, then `nvm use`. The verifier checks Node before
+reading the checkouts. This version applies to local SWA preparation and
+lifecycle tests. The managed SWA API and App Service stacks keep their
+existing platform pins.
+
+The fixtures also require PowerShell 7.6, Pester 6.2.0 and Bicep 0.46.1.
+Set `BICEP_CLI_PATH` to the reviewed Bicep binary
 for the Container Caddy infrastructure tests and the compiled Automation
 Caddy publisher-binding gate.
 
