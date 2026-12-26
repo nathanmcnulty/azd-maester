@@ -1,6 +1,6 @@
 BeforeAll {
   $root = Split-Path $PSScriptRoot -Parent
-  Import-Module (Join-Path $root 'scripts/Maester.AssessmentEvidence.psm1') -Force
+  $adoEvidence = Import-Module (Join-Path $root 'scripts/Maester.AssessmentEvidence.psm1') -Force -PassThru
   . (Join-Path $PSScriptRoot 'fixtures/RuntimeAssessmentEvidence.ps1')
 }
 Describe 'Maester assessment integrity independently of compliance' {
@@ -129,5 +129,37 @@ Describe 'Maester assessment integrity independently of compliance' {
     $pester = Invoke-Pester -Configuration $config
     ($pester.FailedContainersCount + $pester.FailedBlocksCount) | Should -BeGreaterThan 0
     { Get-MaesterAssessmentEvidence -Output $result -JunitPath $junit -TestsPath $testsPath -ReportPath $report } | Should -Throw '*junitErrors*'
+  }
+}
+
+Describe 'Private MT.1024 suite preparation' {
+  BeforeEach {
+    $root = Join-Path $TestDrive 'source'
+    $folder = New-Item -ItemType Directory -Path "$root/Maester/Entra" -Force
+    $member = Join-Path $folder 'Test-EntraRecommendations.Tests.ps1'
+    Set-Content $member 'unrecognized wrapper'
+  }
+
+  It 'refuses to run the bundled recommendation in place when the MDI stage is unavailable' {
+    { New-Maester230AdoAssessmentSuite -TestsPath $root } | Should -Throw '*assessment.recommendationStageMissing*'
+    (Get-Content $member) | Should -BeExactly 'unrecognized wrapper'
+  }
+
+  It 'rejects a changed recommendation and removes the private stage' {
+    $stage = Join-Path $TestDrive 'stage'
+    Copy-Item $root $stage -Recurse
+    # Other hosts load modules with the same name. Scope the stub to this ADO invocation.
+    {
+      & $adoEvidence {
+        param($sourcePath, $stagePath)
+        function New-Maester230AssessmentSuite {
+          param($TestsPath)
+          [pscustomobject]@{Root=$stagePath; TestsPath=$stagePath}
+        }
+        New-Maester230AdoAssessmentSuite -TestsPath $sourcePath
+      } $root $stage
+    } | Should -Throw '*assessment.recommendationSourceUnrecognized*'
+    Test-Path $stage | Should -BeFalse
+    (Get-Content $member) | Should -BeExactly 'unrecognized wrapper'
   }
 }

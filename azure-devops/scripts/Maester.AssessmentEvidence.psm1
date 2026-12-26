@@ -416,4 +416,133 @@ function New-Maester230AssessmentSuite {
   }
 }
 
-Export-ModuleMember -Function Select-MaesterAssessmentInvocationOutput, Get-MaesterEvidenceSource, Get-MaesterAssessmentEvidence, Get-MaesterRuntimeCapabilities, Get-MaesterReportPrivacyState, Assert-MaesterReportPrivacyRestored, Assert-Maester230EntitlementReads, New-Maester230AssessmentSuite
+# Host-local port of nathanmcnulty/azd-maester-containerappjob #86 and #87
+# (4bb124fe555932f73dfec064f034c728f65ce882). Bind the raw Gallery member
+# before normalizing line endings and require Container's exact effective bytes.
+function Repair-Maester230RecommendationDiscovery {
+  param([Parameter(Mandatory)][string]$Path)
+  $ErrorActionPreference = 'Stop'
+  $file = Get-Item -LiteralPath $Path
+  if ($file -isnot [IO.FileInfo] -or $file.LinkType -or $file.Length -gt 1MB) {
+    throw 'assessment.recommendationSourceInvalid'
+  }
+  $originalHash = '5DA6A450D79A8015CDB58946233096E7E09019210C5C434C646696A92C91BEE9'
+  $patchedHash = '5740B15546122A8640836C85F4DC36A9CB5E6BBF885B284309DAD4A883178470'
+  $bytes = [IO.File]::ReadAllBytes($Path)
+  if ([Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($bytes)) -cne $originalHash) {
+    throw 'assessment.recommendationSourceUnrecognized'
+  }
+  $encoding = [Text.UTF8Encoding]::new($false)
+  $source = $encoding.GetString($bytes).TrimStart([char]0xFEFF).Replace("`r`n", "`n")
+  $beforeDiscovery = @'
+BeforeDiscovery {
+    try {
+        $EntraRecommendationsResponse = Invoke-MtGraphRequest -DisableCache -ApiVersion beta -RelativeUri 'directory/recommendations?$expand=impactedResources' -OutputType Hashtable
+        $EntraRecommendations = @($EntraRecommendationsResponse.value)
+        Write-Verbose "Found $($EntraRecommendations.Count) Entra recommendations"
+    } catch {
+        Write-Verbose 'Authentication needed. Please call Connect-MgGraph.'
+    }
+}
+'@
+  $afterDiscovery = @'
+BeforeDiscovery {
+    $graph = [uri](Get-MgEnvironment -Name (Get-MgContext).Environment -ErrorAction Stop).GraphEndpoint
+    if (-not $graph.IsAbsoluteUri -or $graph.Scheme -cne 'https') {
+        throw 'assessment.recommendationEndpointInvalid'
+    }
+    $path = '/beta/directory/recommendations'
+    $uri = [uri]::new($graph, $path + '?$expand=impactedResources')
+    $seenPages = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
+    $seenIds = [Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
+    $EntraRecommendations = @(
+        do {
+            if (-not $seenPages.Add($uri.AbsoluteUri)) { throw 'assessment.recommendationPageRepeated' }
+            $page = Invoke-MgGraphRequest -Method GET -Uri $uri -OutputType Hashtable -ErrorAction Stop
+            if ($page -isnot [Collections.IDictionary] -or $page['value'] -isnot [array]) {
+                throw 'assessment.recommendationResponseInvalid'
+            }
+            foreach ($recommendation in $page['value']) {
+                if ($recommendation -isnot [Collections.IDictionary] -or
+                    $recommendation['id'] -isnot [string] -or
+                    [string]::IsNullOrWhiteSpace($recommendation['id']) -or
+                    -not $seenIds.Add($recommendation['id']) -or
+                    $recommendation['displayName'] -isnot [string] -or
+                    [string]::IsNullOrWhiteSpace($recommendation['displayName']) -or
+                    $recommendation['status'] -isnot [string] -or
+                    [string]::IsNullOrWhiteSpace($recommendation['status'])) {
+                    throw 'assessment.recommendationRecordInvalid'
+                }
+                $recommendation
+            }
+            $next = $page['@odata.nextLink']
+            $uri = $null
+            if ($page.Contains('@odata.nextLink') -and
+                ($next -isnot [string] -or -not [uri]::TryCreate($next, [UriKind]::Absolute, [ref]$uri) -or
+                 $uri.Scheme -cne 'https' -or $uri.Authority -ine $graph.Authority -or
+                 $uri.UserInfo -or $uri.Fragment -or $uri.AbsolutePath -cne $path)) {
+                throw 'assessment.recommendationContinuationInvalid'
+            }
+        } while ($uri)
+    )
+}
+'@
+  # Preserve a configured-account lookup failure instead of classifying the
+  # recommendation using an empty exclusion list.
+  $unresolvedAccountFallback = @'
+            try {
+                # Pipe instead of using member access so that no configured accounts yields an empty list, not @($null).
+                $breakGlassObjectId = @(Get-MtEmergencyAccessAccount | ForEach-Object { $_.ObjectId } | Where-Object { $_ })
+            } catch {
+                # A break-glass account that cannot be resolved must not become a false pass. Leave the
+                # list empty so the exclusion does not apply and the recommendation is evaluated as-is.
+                $breakGlassObjectId = @()
+                Write-Verbose "MT.1024: could not resolve emergency access accounts, evaluating recommendation without break-glass exclusion. $($_.Exception.Message)"
+            }
+'@
+  $resolveAccounts = '            $breakGlassObjectId = @(Get-MtEmergencyAccessAccount | ForEach-Object { $_.ObjectId } | Where-Object { $_ })'
+  # Here-strings follow checkout line endings.
+  $beforeDiscovery = $beforeDiscovery.Replace("`r`n", "`n")
+  $afterDiscovery = $afterDiscovery.Replace("`r`n", "`n")
+  $unresolvedAccountFallback = $unresolvedAccountFallback.Replace("`r`n", "`n")
+  $source = $source.Replace($beforeDiscovery, $afterDiscovery).Replace($unresolvedAccountFallback, $resolveAccounts).Replace(
+    '-ForEach $EntraRecommendations {', '-ForEach $EntraRecommendations -AllowNullOrEmptyForEach {')
+  if ([Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($encoding.GetBytes($source))) -cne $patchedHash) {
+    throw 'assessment.recommendationPatchInvalid'
+  }
+  if ($file.IsReadOnly) { $file.IsReadOnly = $false }
+  [IO.File]::WriteAllText($Path, $source, $encoding)
+}
+
+function New-Maester230AdoAssessmentSuite {
+  param([Parameter(Mandatory)][string]$TestsPath)
+  $relative = 'Maester/Entra/Test-EntraRecommendations.Tests.ps1'
+  # As in Container, reject links before copying or writing staged wrappers.
+  if (Test-Path -LiteralPath $TestsPath -ErrorAction Stop) {
+    $source = Get-Item -LiteralPath $TestsPath -Force -ErrorAction Stop
+    if (-not $source.PSIsContainer -or ($source.Attributes -band [IO.FileAttributes]::ReparsePoint) -or
+        (Get-ChildItem -LiteralPath $TestsPath -Recurse -Force -ErrorAction Stop |
+          Where-Object { $_.Attributes -band [IO.FileAttributes]::ReparsePoint } | Select-Object -First 1)) {
+      throw 'assessment.recommendationSourceInvalid'
+    }
+  }
+  $suite = New-Maester230AssessmentSuite -TestsPath $TestsPath
+  if (-not $suite) {
+    # Partial suites without either wrapper need no staging. Never run MT.1024
+    # in place if the shared MDI staging prerequisite disappears.
+    if (Test-Path -LiteralPath (Join-Path $TestsPath $relative) -ErrorAction Stop) {
+      throw 'assessment.recommendationStageMissing'
+    }
+    return
+  }
+  try {
+    Repair-Maester230RecommendationDiscovery -Path (Join-Path $suite.TestsPath $relative)
+    $suite
+  }
+  catch {
+    Remove-Item -LiteralPath $suite.Root -Recurse -Force -ErrorAction Stop
+    throw
+  }
+}
+
+Export-ModuleMember -Function Select-MaesterAssessmentInvocationOutput, Get-MaesterEvidenceSource, Get-MaesterAssessmentEvidence, Get-MaesterRuntimeCapabilities, Get-MaesterReportPrivacyState, Assert-MaesterReportPrivacyRestored, Assert-Maester230EntitlementReads, New-Maester230AssessmentSuite, New-Maester230AdoAssessmentSuite
