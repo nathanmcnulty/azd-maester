@@ -316,7 +316,7 @@
       "priority": "P2",
       "status": "proposed",
       "wave": 4,
-      "problem": "Caddy preparation is staged in standalone drafts. Signed image provenance and native authorization, publication and lifecycle acceptance remain open.",
+      "problem": "Container Apps Job and Automation have merged Caddy staging and publisher checks. Function remains in draft. Signed image provenance and native authorization, publication and lifecycle acceptance remain open.",
       "scope": [
         "docs/backlog.json",
         "docs/backlog.md",
@@ -343,7 +343,8 @@
         "docs/standalone-migration-verification.md"
       ],
       "evidence": [
-        "Reference #213 supplies locked Caddy 0.2.2 source. Container #85, Function #64 and Automation #67 are draft consumers. Reference #129 records the promotion hold."
+        "Reference #213 supplies locked Caddy 0.2.2 source. Container #85, Function #64 and Automation #67 are draft consumers. Reference #129 records the promotion hold.",
+        "2026-12-26 update. Container #85 and #91 and Automation #67 and #83 landed. Function #64 remains a draft. All three Caddy integration and native issues remain open."
       ],
       "blocker": null,
       "claim": null
@@ -355,7 +356,7 @@
       "priority": "P2",
       "status": "proposed",
       "wave": 4,
-      "problem": "Container Apps Job and Function have merged SWA preparation and lifecycle source. Automation preparation and all three provider qualifications remain open.",
+      "problem": "All three hosts have merged SWA preparation and offline lifecycle checks. Each provider qualification remains open.",
       "scope": [
         "docs/backlog.json",
         "docs/backlog.md",
@@ -382,7 +383,8 @@
         "docs/standalone-migration-verification.md"
       ],
       "evidence": [
-        "Container #80 and Function #70 merged source independently of native acceptance. Automation #77 is a draft. The standalone verifier checks both merged consumers against the exact shared Reference SWA source and runs their maintained offline fixtures."
+        "Container #80 and Function #70 merged source independently of native acceptance. Automation #77 is a draft. The standalone verifier checks both merged consumers against the exact shared Reference SWA source and runs their maintained offline fixtures.",
+        "2026-12-26 update. Automation #77 joined Container #80 and Function #70. The verifier now covers all three consumers. Native audience, publication, rollback and cleanup remain open."
       ],
       "blocker": null,
       "claim": null
@@ -394,7 +396,7 @@
       "priority": "P2",
       "status": "blocked",
       "wave": 4,
-      "problem": "The standalone hosts have a shipped source adapter or a draft source candidate. Each selected host still needs the separately authorized native drift and report acceptance.",
+      "problem": "All four standalone hosts have opt-in drift adapters on main. Each still needs separately authorized native execution and report acceptance.",
       "scope": [
         "Catalog coordination and the current standalone host acceptance matrix in docs/drift-analysis-design.md",
         "Existing standalone host implementations and native qualification issues"
@@ -426,7 +428,8 @@
       ],
       "evidence": [
         "2026-12-15 GitHub and repository readback verified Container Apps Job adapter on main, and exact Automation #61, Function #56 and Azure DevOps #26 draft source. Automation #38 and Function #38 are closed source issues. The four native qualification issues remain open.",
-        "The standalone verification matrix records Container main with the merged #82 execution guard and Azure DevOps main with the opt-in runner. Function and Automation keep their enabled adapters in drafts. Native acceptance remains open on all four hosts."
+        "The standalone verification matrix records Container main with the merged #82 execution guard and Azure DevOps main with the opt-in runner. Function and Automation keep their enabled adapters in drafts. Native acceptance remains open on all four hosts.",
+        "2026-12-26 update. Function #63 and Automation #61 landed. Azure DevOps #55 includes the runner from #26. The stock pipeline has no drift parameters. See docs/drift-analysis-design.md for the four native gates."
       ],
       "blocker": "The selected native targets, approved synthetic input and privacy packets, and host execution, report access, rollback and cleanup evidence remain outstanding."
     },

@@ -532,7 +532,7 @@ Review MCAT-012 against the current repository state. Its status or authorizatio
 
 **Problem:**
 
-Caddy preparation is staged in standalone drafts. Signed image provenance and native authorization, publication and lifecycle acceptance remain open.
+Container Apps Job and Automation have merged Caddy staging and publisher checks. Function remains in draft. Signed image provenance and native authorization, publication and lifecycle acceptance remain open.
 
 **Scope:**
 
@@ -569,6 +569,7 @@ Caddy preparation is staged in standalone drafts. Signed image provenance and na
 **Evidence:**
 
 - Reference &num;213 supplies locked Caddy 0.2.2 source. Container &num;85, Function &num;64 and Automation &num;67 are draft consumers. Reference &num;129 records the promotion hold.
+- 2026-12-26 update. Container &num;85 and &num;91 and Automation &num;67 and &num;83 landed. Function &num;64 remains a draft. All three Caddy integration and native issues remain open.
 
 **Review and authorization note:**
 
@@ -586,7 +587,7 @@ Review MCAT-009 against the current repository state. Its status or authorizatio
 
 **Problem:**
 
-Container Apps Job and Function have merged SWA preparation and lifecycle source. Automation preparation and all three provider qualifications remain open.
+All three hosts have merged SWA preparation and offline lifecycle checks. Each provider qualification remains open.
 
 **Scope:**
 
@@ -623,6 +624,7 @@ Container Apps Job and Function have merged SWA preparation and lifecycle source
 **Evidence:**
 
 - Container &num;80 and Function &num;70 merged source independently of native acceptance. Automation &num;77 is a draft. The standalone verifier checks both merged consumers against the exact shared Reference SWA source and runs their maintained offline fixtures.
+- 2026-12-26 update. Automation &num;77 joined Container &num;80 and Function &num;70. The verifier now covers all three consumers. Native audience, publication, rollback and cleanup remain open.
 
 **Review and authorization note:**
 
@@ -640,7 +642,7 @@ Review MCAT-010 against the current repository state. Its status or authorizatio
 
 **Problem:**
 
-The standalone hosts have a shipped source adapter or a draft source candidate. Each selected host still needs the separately authorized native drift and report acceptance.
+All four standalone hosts have opt-in drift adapters on main. Each still needs separately authorized native execution and report acceptance.
 
 **Scope:**
 
@@ -682,6 +684,7 @@ The standalone hosts have a shipped source adapter or a draft source candidate. 
 
 - 2026-12-15 GitHub and repository readback verified Container Apps Job adapter on main, and exact Automation &num;61, Function &num;56 and Azure DevOps &num;26 draft source. Automation &num;38 and Function &num;38 are closed source issues. The four native qualification issues remain open.
 - The standalone verification matrix records Container main with the merged &num;82 execution guard and Azure DevOps main with the opt-in runner. Function and Automation keep their enabled adapters in drafts. Native acceptance remains open on all four hosts.
+- 2026-12-26 update. Function &num;63 and Automation &num;61 landed. Azure DevOps &num;55 includes the runner from &num;26. The stock pipeline has no drift parameters. See docs/drift-analysis-design.md for the four native gates.
 
 **Review and authorization note:**
 
