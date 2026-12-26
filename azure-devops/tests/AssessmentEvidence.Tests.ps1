@@ -1,6 +1,6 @@
 BeforeAll {
   $root = Split-Path $PSScriptRoot -Parent
-  Import-Module (Join-Path $root 'scripts/Maester.AssessmentEvidence.psm1') -Force
+  $adoEvidence = Import-Module (Join-Path $root 'scripts/Maester.AssessmentEvidence.psm1') -Force -PassThru
   . (Join-Path $PSScriptRoot 'fixtures/RuntimeAssessmentEvidence.ps1')
 }
 Describe 'Maester assessment integrity independently of compliance' {
@@ -148,10 +148,17 @@ Describe 'Private MT.1024 suite preparation' {
   It 'rejects a changed recommendation and removes the private stage' {
     $stage = Join-Path $TestDrive 'stage'
     Copy-Item $root $stage -Recurse
-    Mock New-Maester230AssessmentSuite -ModuleName Maester.AssessmentEvidence {
-      [pscustomobject]@{Root=$stage; TestsPath=$stage}
-    }
-    { New-Maester230AdoAssessmentSuite -TestsPath $root } | Should -Throw '*assessment.recommendationSourceUnrecognized*'
+    # Other hosts load modules with the same name. Scope the stub to this ADO invocation.
+    {
+      & $adoEvidence {
+        param($sourcePath, $stagePath)
+        function New-Maester230AssessmentSuite {
+          param($TestsPath)
+          [pscustomobject]@{Root=$stagePath; TestsPath=$stagePath}
+        }
+        New-Maester230AdoAssessmentSuite -TestsPath $sourcePath
+      } $root $stage
+    } | Should -Throw '*assessment.recommendationSourceUnrecognized*'
     Test-Path $stage | Should -BeFalse
     (Get-Content $member) | Should -BeExactly 'unrecognized wrapper'
   }
