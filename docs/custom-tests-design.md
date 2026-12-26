@@ -13,7 +13,7 @@ folder and storage-backed loading are not wired into the runners at the discover
 
 The catalog's [migration contract](https://github.com/nathanmcnulty/azd-maester/blob/d232b49e5d727cb8427004bd798dcd6385ddedfe/README.md#L9-L43)
 routes future implementation to the four standalone hosts. This document records
-one common proposed contract; it does not change those host backlogs, the retained
+one common proposed contract; it does not change those host issues, the retained
 legacy folders, component locks, IaC, permissions, defaults or runtime publishers.
 
 ## Discovery compatibility matrix
@@ -113,7 +113,7 @@ tokens, SAS URLs, raw provider errors or secret test output in a provenance rece
 Existing report redaction needs review for each custom package; no blanket secrecy
 or delivery claim is made here.
 
-Implementation acceptance, to be tracked in host backlogs under open issue #8:
+Track implementation acceptance in the host issue trackers and link it from [the catalog request](https://github.com/nathanmcnulty/azd-maester/issues/8).
 
 1. Default-off baseline is byte/behavior compatible. A package cannot be selected
    from ambient files or moving network references. All four adapters preserve

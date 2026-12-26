@@ -134,7 +134,7 @@ def report(read=get, wanted=None):
         return result
 
     host_links = "\n".join(
-        f"- [{name} backlog](https://github.com/nathanmcnulty/azd-maester-{repo}/blob/main/docs/backlog.json)"
+        f"- [{name} issues](https://github.com/nathanmcnulty/azd-maester-{repo}/issues)"
         for name, repo in HOSTS.items()
     )
     result.update(status="new-stable", proposed_issue={
@@ -151,7 +151,7 @@ def report(read=get, wanted=None):
 - Catalog owns this evidence record and the [legacy migration](https://github.com/nathanmcnulty/azd-maester/issues/41). Reconcile existing issues and drafts before proposing host work. Record each host's current pin, owner, qualification state and linked work.
 - Use the [Container Apps Job 3.0 offline qualification guide]({GUIDE}) as prior evidence. Compare applicability to this exact candidate before reusing results.
 - Check runtime and dependency compatibility, test layout and selectors, consent and permission changes, result and report contracts, private publication and rollback. Capture offline evidence first. Record native host and tenant acceptance as separate gates.
-- Route implementation to the host backlogs below. Track retained catalog checkouts separately under the migration.
+- Route implementation to the host issue trackers below. Track retained catalog checkouts separately under the migration.
 - Prepare an admin update notice with the installed and qualified versions, candidate channel, affected hosts and remaining gates. Any upgrade requires a separately reviewed exact artifact tuple and rollback plan.
 
 {host_links}

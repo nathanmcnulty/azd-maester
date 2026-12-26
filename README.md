@@ -12,12 +12,12 @@ standalone template name shown below for a new deployment. The folders in this
 repository remain available only for existing catalog checkouts during the
 migration.
 
-| Legacy folder in this repository | Canonical standalone host | Host backlog | New deployment source | Existing catalog checkout guidance |
+| Legacy folder in this repository | Canonical standalone host | Host issues | New deployment source | Existing catalog checkout guidance |
 | --- | --- | --- | --- | --- |
-| `automation-account` | [`nathanmcnulty/azd-maester-azureautomation`](https://github.com/nathanmcnulty/azd-maester-azureautomation) | [`docs/backlog.json`](https://github.com/nathanmcnulty/azd-maester-azureautomation/blob/main/docs/backlog.json) | `azd init -t nathanmcnulty/azd-maester-azureautomation` | `cd automation-account` then `azd up` |
-| `container-app-job` | [`nathanmcnulty/azd-maester-containerappjob`](https://github.com/nathanmcnulty/azd-maester-containerappjob) | [`docs/backlog.json`](https://github.com/nathanmcnulty/azd-maester-containerappjob/blob/main/docs/backlog.json) | `azd init -t nathanmcnulty/azd-maester-containerappjob` | **Deployment on hold** pending PowerShell 7.6 image, bootstrap, and delivery qualification |
-| `function-app` | [`nathanmcnulty/azd-maester-functionapp`](https://github.com/nathanmcnulty/azd-maester-functionapp) | [`docs/backlog.json`](https://github.com/nathanmcnulty/azd-maester-functionapp/blob/main/docs/backlog.json) | `azd init -t nathanmcnulty/azd-maester-functionapp` | `cd function-app` then `azd up` |
-| `azure-devops` | [`nathanmcnulty/azd-maester-azuredevops`](https://github.com/nathanmcnulty/azd-maester-azuredevops) | [`docs/backlog.json`](https://github.com/nathanmcnulty/azd-maester-azuredevops/blob/main/docs/backlog.json) | `azd init -t nathanmcnulty/azd-maester-azuredevops` | `cd azure-devops` then `azd up` |
+| `automation-account` | [`nathanmcnulty/azd-maester-azureautomation`](https://github.com/nathanmcnulty/azd-maester-azureautomation) | [Issues](https://github.com/nathanmcnulty/azd-maester-azureautomation/issues) | `azd init -t nathanmcnulty/azd-maester-azureautomation` | `cd automation-account` then `azd up` |
+| `container-app-job` | [`nathanmcnulty/azd-maester-containerappjob`](https://github.com/nathanmcnulty/azd-maester-containerappjob) | [Issues](https://github.com/nathanmcnulty/azd-maester-containerappjob/issues) | `azd init -t nathanmcnulty/azd-maester-containerappjob` | **Deployment on hold** pending PowerShell 7.6 image, bootstrap, and delivery qualification |
+| `function-app` | [`nathanmcnulty/azd-maester-functionapp`](https://github.com/nathanmcnulty/azd-maester-functionapp) | [Issues](https://github.com/nathanmcnulty/azd-maester-functionapp/issues) | `azd init -t nathanmcnulty/azd-maester-functionapp` | `cd function-app` then `azd up` |
+| `azure-devops` | [`nathanmcnulty/azd-maester-azuredevops`](https://github.com/nathanmcnulty/azd-maester-azuredevops) | [Issues](https://github.com/nathanmcnulty/azd-maester-azuredevops/issues) | `azd init -t nathanmcnulty/azd-maester-azuredevops` | `cd azure-devops` then `azd up` |
 
 The retained Automation, Container Job, and Function runtimes pin Maester
 2.3.0. The retained Azure DevOps runtime pins 2.2.0. The Container Job package
@@ -41,8 +41,8 @@ DevOps template leaves the report publisher unassigned. Use each standalone
 host's manifest for its current permission evidence.
 
 Route future host defects and implementation work to the corresponding
-standalone repository and its `docs/backlog.json`. This catalog backlog tracks
-only remaining catalog/migration work and defects in the retained legacy copy.
+standalone repository's GitHub Issues. Use [catalog issues](https://github.com/nathanmcnulty/azd-maester/issues)
+for catalog and migration work or defects in the retained legacy copy.
 
 This catalog is intentionally not archived. Removing or archiving the legacy
 folders requires separate authorization plus verified source history and
