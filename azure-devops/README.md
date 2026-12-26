@@ -64,12 +64,20 @@ service connection.
 
 ### Empty repository qualification
 
-The retained publication path checks the verified repository's refs before
-creating the approved initial branch through Azure DevOps REST. For a seeded
-repository it requires the approved branch and uses its current commit as the
-parent. The merged source and offline caller tests cover empty and seeded
-publication, scoped access, no-op replay, and acknowledgement-aware teardown.
-[Catalog PR #81](https://github.com/nathanmcnulty/azd-maester/pull/81)
+The original clone failure did not recur in the direct helper trial. The
+[postprovision follow-up](https://github.com/nathanmcnulty/azd-maester/issues/12#issuecomment-7908374873)
+identified a separate risk. An empty project repository could take precedence
+over the explicit selection. The retained hooks now use REST. [Catalog #81](https://github.com/nathanmcnulty/azd-maester/pull/81)
+binds publication and access to the selected repository and definition.
+[Catalog #82](https://github.com/nathanmcnulty/azd-maester/pull/82) verifies
+the initial ref, YAML and definition and stops on a foreign acknowledgement.
+
+The [offline caller tests](tests/AdoPublicationCaller.Tests.ps1) put an
+unrelated empty repository first. Bootstrap must reuse the requested repository
+or create it only when enabled and approved. The push, definition and repository
+grant must use the selected ID. The endpoint grant must name the same owned
+definition. The initial push creates the approved branch from an empty ref.
+Seeded publication uses the approved branch’s current commit as its parent.
 
 The standalone deployment hooks passed native empty and seeded repository
 publication, pipeline checkout, repeat, and owned cleanup at
@@ -84,7 +92,9 @@ designated tenant-owned setup client with previously approved delegated
 `Application.ReadWrite.All`, explicit selection of the intended empty repository
 beside another empty repository, provider readback of the exact repository,
 branch, YAML and pipeline checkout, seeded replay, and verified owned rollback
-and cleanup. [Catalog source and native gate](https://github.com/nathanmcnulty/azd-maester/pull/81)
+and cleanup. Reuse the standalone receipt without repeating its trial or
+adding another clone implementation. Track standalone assessment and report
+delivery separately in [standalone #30](https://github.com/nathanmcnulty/azd-maester-azuredevops/issues/30).
 
 ## Permission lifecycle
 
