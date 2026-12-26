@@ -1,6 +1,6 @@
 # azd-maester
 
-Production-style `azd` templates for running Maester on Azure with Managed Identities and minimal operator steps.
+Catalog for the four standalone Maester templates and migration guidance for existing deployments.
 
 > [!IMPORTANT]
 > This repository root is a catalog and guard entry point. A root-level `azd up` exits before provisioning. Use the standalone templates for new deployments and follow the retained checkout guidance below for existing environments.
@@ -95,13 +95,6 @@ publication, and any enabled Easy Auth access checks.
 
 https://github.com/user-attachments/assets/c2781a8e-46f6-4be0-8bf2-27f3b6425748
 
-## Solutions
-
-- [automation-account](automation-account/README.md): End-to-end scheduled Maester solution (recommended)
-- [container-app-job](container-app-job/README.md): Scheduled Maester execution using Azure Container Apps Jobs
-- [function-app](function-app/README.md): Maester execution using a PowerShell Azure Function App
-- [azure-devops](azure-devops/README.md): End-to-end Azure DevOps pipeline automation with workload identity federation
-
 ## Recommended starting point
 
 For a new deployment, start with
@@ -129,8 +122,7 @@ hold for both new and existing environments.
   - `azd up`
 
 The repository root has no deployable infrastructure. If you run `azd up` from
-the root, the guard exits before provisioning. It lists the available retained
-commands and the Container Job deployment hold.
+the root, the guard exits before provisioning. It prints the four standalone template commands and points existing operators to the retained checkout guidance.
 
 `azd up` runs a full interactive preprovision wizard for include flags and required values (for example security group and Azure DevOps org/project).
 

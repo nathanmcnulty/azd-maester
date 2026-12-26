@@ -7,11 +7,13 @@ Deploys a production-style Maester automation solution on Azure with:
 - Storage-backed report history (`archive`) and latest pointer (`latest/latest.html`)
 - Optional App Service + Easy Auth portal in WebApp mode
 
+> For new deployments, initialize the [standalone host](https://github.com/nathanmcnulty/azd-maester-functionapp) with `azd init -t nathanmcnulty/azd-maester-functionapp`. This guide supports existing deployments from the aggregate catalog.
+
 ## Quickstart (recommended)
 
 Requires PowerShell 7.6 or later. Offline repository tests use Pester 6.2 or later.
 
-After `azd init -t <your-template-id>` and `cd function-app`, run one command:
+In the existing catalog checkout, change to `function-app` and use its saved environment.
 
 `azd up`
 
