@@ -3,21 +3,19 @@
 Catalog for the four standalone Maester templates and migration guidance for existing deployments.
 
 > [!IMPORTANT]
-> This repository root is a catalog and guard entry point. A root-level `azd up` exits before provisioning. Use the standalone templates for new deployments and follow the retained checkout guidance below for existing environments.
+> This repository root is a catalog and guard entry point. A root-level `azd up` exits before provisioning. Use the standalone templates for deployments and setup changes. The retained guides document existing environments and teardown.
 
 ## Migration status
 
 The supported long-term sources are four standalone public templates. Use the
-standalone template name shown below for a new deployment. The folders in this
-repository remain available only for existing catalog checkouts during the
-migration.
+standalone template name shown below for a new deployment. The folders in this repository are retained for existing deployments, teardown, and historical reference.
 
 | Legacy folder in this repository | Canonical standalone host | Host issues | New deployment source | Existing catalog checkout guidance |
 | --- | --- | --- | --- | --- |
-| `automation-account` | [`nathanmcnulty/azd-maester-azureautomation`](https://github.com/nathanmcnulty/azd-maester-azureautomation) | [Issues](https://github.com/nathanmcnulty/azd-maester-azureautomation/issues) | `azd init -t nathanmcnulty/azd-maester-azureautomation` | `cd automation-account` then `azd up` |
+| `automation-account` | [`nathanmcnulty/azd-maester-azureautomation`](https://github.com/nathanmcnulty/azd-maester-azureautomation) | [Issues](https://github.com/nathanmcnulty/azd-maester-azureautomation/issues) | `azd init -t nathanmcnulty/azd-maester-azureautomation` | [Existing environment and teardown](automation-account/README.md#existing-environment) |
 | `container-app-job` | [`nathanmcnulty/azd-maester-containerappjob`](https://github.com/nathanmcnulty/azd-maester-containerappjob) | [Issues](https://github.com/nathanmcnulty/azd-maester-containerappjob/issues) | `azd init -t nathanmcnulty/azd-maester-containerappjob` | **Deployment on hold** pending PowerShell 7.6 image, bootstrap, and delivery qualification |
-| `function-app` | [`nathanmcnulty/azd-maester-functionapp`](https://github.com/nathanmcnulty/azd-maester-functionapp) | [Issues](https://github.com/nathanmcnulty/azd-maester-functionapp/issues) | `azd init -t nathanmcnulty/azd-maester-functionapp` | `cd function-app` then `azd up` |
-| `azure-devops` | [`nathanmcnulty/azd-maester-azuredevops`](https://github.com/nathanmcnulty/azd-maester-azuredevops) | [Issues](https://github.com/nathanmcnulty/azd-maester-azuredevops/issues) | `azd init -t nathanmcnulty/azd-maester-azuredevops` | `cd azure-devops` then `azd up` |
+| `function-app` | [`nathanmcnulty/azd-maester-functionapp`](https://github.com/nathanmcnulty/azd-maester-functionapp) | [Issues](https://github.com/nathanmcnulty/azd-maester-functionapp/issues) | `azd init -t nathanmcnulty/azd-maester-functionapp` | [Existing environment and teardown](function-app/README.md#existing-environment) |
+| `azure-devops` | [`nathanmcnulty/azd-maester-azuredevops`](https://github.com/nathanmcnulty/azd-maester-azuredevops) | [Issues](https://github.com/nathanmcnulty/azd-maester-azuredevops/issues) | `azd init -t nathanmcnulty/azd-maester-azuredevops` | [Existing environment and teardown](azure-devops/README.md#existing-environment) |
 
 The retained Automation, Container Job, and Function runtimes pin Maester
 2.3.0. The retained Azure DevOps runtime pins 2.2.0. The Container Job package
@@ -107,26 +105,7 @@ standalone solutions.
 For a new deployment, run the standalone `azd init -t` command from the mapping
 table, then run `azd up` from the initialized template root.
 
-For an existing checkout of this catalog repository, choose a retained solution
-folder from the commands below. The retained Container Job is on deployment
-hold for both new and existing environments.
-
-- ### [automation-account](automation-account/README.md)
-  - `cd automation-account`
-  - `azd up`
-- ### [function-app](function-app/README.md)
-  - `cd function-app`
-  - `azd up`
-- ### [azure-devops](azure-devops/README.md)
-  - `cd azure-devops`
-  - `azd up`
-
-The repository root has no deployable infrastructure. If you run `azd up` from
-the root, the guard exits before provisioning. It prints the four standalone template commands and points existing operators to the retained checkout guidance.
-
-`azd up` runs a full interactive preprovision wizard for include flags and required values (for example security group and Azure DevOps org/project).
-
-Non-interactive note (`--no-prompt`): if `AZURE_RESOURCE_GROUP` is set, `preup` creates it automatically when missing.
+Use the matching standalone guide for changes to an existing deployment. The retained Automation, Function App, and Azure DevOps hooks still contain the historical delegated setup-client flow. Creating an administrator app is unnecessary for the standalone setup path. The retained Container Apps Job already blocks provisioning.
 
 ## Teardown
 
@@ -137,17 +116,7 @@ Non-interactive note (`--no-prompt`): if `AZURE_RESOURCE_GROUP` is set, `preup` 
 
 ## Permission lifecycle
 
-- Switching an include flag from `Yes` to `No` on a later `azd up` does not revoke previously granted permissions.
-- Revocation/best-effort cleanup happens during `azd down` (predown hook), then resources are deleted.
-
-## Shared conventions
-
-- `azd`-first provisioning and hooks
-- `preprovision` wizard on every interactive `azd up`
-- `predown` cleanup before resource deletion
-- Managed Identities by default, no secrets or certificates
-- PowerShell setup scripts use:
-  - Azure CLI access tokens + `Invoke-RestMethod` for Microsoft Graph API
+Previously granted workload permissions need to be reconciled against the selected deployment's ownership records. The retained predown hooks perform receipt-bound cleanup for their respective hosts.
 
 ## Reference docs
 
