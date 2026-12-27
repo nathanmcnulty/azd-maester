@@ -43,10 +43,10 @@ separate decisions.
 
 | Standalone host | Pin documented on verified main | Existing work to reconcile |
 | --- | --- | --- |
-| [Azure Automation backlog](https://github.com/nathanmcnulty/azd-maester-azureautomation/blob/main/docs/backlog.json) | [2.2.0](https://github.com/nathanmcnulty/azd-maester-azureautomation/blob/dacb7dd48f75c570faa1e8d793683f5bd0d6e31e/README.md#L18) | [2.3 work #49](https://github.com/nathanmcnulty/azd-maester-azureautomation/pull/49) |
-| [Container Apps Job backlog](https://github.com/nathanmcnulty/azd-maester-containerappjob/blob/main/docs/backlog.json) | [2.3.0](https://github.com/nathanmcnulty/azd-maester-containerappjob/blob/947aa005134e38eb20b6f9ea3d95da59f9462e6b/README.md#L20) | [3.0 offline pilot #68](https://github.com/nathanmcnulty/azd-maester-containerappjob/pull/68) and its [pinned guide](https://github.com/nathanmcnulty/azd-maester-containerappjob/blob/7fadb4dca5f9b8857947032d098a74a2ee8eba38/docs/maester-300-pilot.md) |
-| [Azure DevOps backlog](https://github.com/nathanmcnulty/azd-maester-azuredevops/blob/main/docs/backlog.json) | [2.2.0](https://github.com/nathanmcnulty/azd-maester-azuredevops/blob/74cb37751469e9bbc19d60a0cff6fb0ea79dfa5b/README.md#L20) | [2.3 consent work #36](https://github.com/nathanmcnulty/azd-maester-azuredevops/pull/36) |
-| [Function App backlog](https://github.com/nathanmcnulty/azd-maester-functionapp/blob/main/docs/backlog.json) | [2.2.0](https://github.com/nathanmcnulty/azd-maester-functionapp/blob/5d64da0d09bd78e320a71d436d56453273f34273/README.md#L18) | [2.3 work #43](https://github.com/nathanmcnulty/azd-maester-functionapp/pull/43) |
+| [Azure Automation issues](https://github.com/nathanmcnulty/azd-maester-azureautomation/issues) | [2.2.0](https://github.com/nathanmcnulty/azd-maester-azureautomation/blob/dacb7dd48f75c570faa1e8d793683f5bd0d6e31e/README.md#L18) | [2.3 work #49](https://github.com/nathanmcnulty/azd-maester-azureautomation/pull/49) |
+| [Container Apps Job issues](https://github.com/nathanmcnulty/azd-maester-containerappjob/issues) | [2.3.0](https://github.com/nathanmcnulty/azd-maester-containerappjob/blob/947aa005134e38eb20b6f9ea3d95da59f9462e6b/README.md#L20) | [3.0 offline pilot #68](https://github.com/nathanmcnulty/azd-maester-containerappjob/pull/68) and its [pinned guide](https://github.com/nathanmcnulty/azd-maester-containerappjob/blob/7fadb4dca5f9b8857947032d098a74a2ee8eba38/docs/maester-300-pilot.md) |
+| [Azure DevOps issues](https://github.com/nathanmcnulty/azd-maester-azuredevops/issues) | [2.2.0](https://github.com/nathanmcnulty/azd-maester-azuredevops/blob/74cb37751469e9bbc19d60a0cff6fb0ea79dfa5b/README.md#L20) | [2.3 consent work #36](https://github.com/nathanmcnulty/azd-maester-azuredevops/pull/36) |
+| [Function App issues](https://github.com/nathanmcnulty/azd-maester-functionapp/issues) | [2.2.0](https://github.com/nathanmcnulty/azd-maester-functionapp/blob/5d64da0d09bd78e320a71d436d56453273f34273/README.md#L18) | [2.3 work #43](https://github.com/nathanmcnulty/azd-maester-functionapp/pull/43) |
 
 The four legacy folders in catalog main
 [`0470605`](https://github.com/nathanmcnulty/azd-maester/tree/04706057ed0cefa8663e47a9d91d26a33ab5a4b9)
@@ -62,7 +62,7 @@ legacy qualification work to reconcile before proposing any retained runtime cha
 
 The catalog owns candidate intake and links existing host work. Before copying
 a draft into an issue, recheck the version marker, title, alternate titles and
-host backlogs for work filed since the report ran. Preserve the marker whenever
+host issue trackers for work filed since the report ran. Preserve the marker whenever
 an issue is renamed. Compare the commit and hash with any stored evidence for
 the same version and investigate a change before using the candidate.
 Record a linked disposition for each host. The Container pilot supplies offline

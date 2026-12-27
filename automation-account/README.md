@@ -7,28 +7,13 @@ Deploys a production-style Maester automation solution on Azure with:
 - Storage-backed report history (`archive`) and latest pointer (`latest/latest.html`)
 - Optional App Service + Easy Auth portal in WebApp mode
 
-## Quickstart (recommended)
+## Existing environment
 
-Requires PowerShell 7.6 or later. Offline repository tests use Pester 6.2 or later.
-
-After `azd init -t <your-template-id>` and `cd automation-account`, initiate the login:    
-Login to the azd module: `azd auth login`    
-Login to the az cli: `az login`    
-Then, run one command:    
-`azd up`
-
-During interactive `azd up`, the preprovision wizard prompts for:
-
-- Include Web App / Exchange / Teams / Azure
-- Security group object ID (required when Web App is enabled)
-- Azure RBAC scopes (when Azure is enabled)
-- Optional mail recipient
-
-For non-interactive runs (`azd up --no-prompt`), if `AZURE_RESOURCE_GROUP` is set, `preup` creates it automatically when missing.
+Use the [standalone host guide](https://github.com/nathanmcnulty/azd-maester-azureautomation) for deployments and setup changes. The catalog copy preserves the existing runtime, its ownership records, and teardown guidance. If a retained setup hook asks for a delegated administrator app, stop and use the standalone guide.
 
 ## Advanced options (optional)
 
-You can optionally enable additional data collection/connectivity for Maester by enabling one or more include options in the `azd up` wizard.
+The retained deployment supported the following include options.
 
 - `IncludeExchange`
   - Installs `ExchangeOnlineManagement` into the Automation runtime.
@@ -94,7 +79,6 @@ warnings still allow a normal return. A normal return does not verify absence.
 ## Script map
 
 - azd hooks: `scripts/Run-AzdPreUp.ps1`, `scripts/Run-AzdPreProvision.ps1`, `scripts/Run-AzdPostProvision.ps1`, `scripts/Run-AzdPreDown.ps1`
-- Direct preprovision, setup, and postprovision runs require selecting the target with `azd env select <env>` and passing `-EnvironmentName <env>`; the hook verifies that selection and its Azure scope before changes.
 - Internal setup/validation: `scripts/Setup-PostDeploy.ps1`, `scripts/Invoke-RunbookValidation.ps1`, `scripts/Maester-DeploymentEvidence.psm1`
   - Review the setup access plan, then apply its exact hash with `-Apply -ApprovedPlanHash`.
   - Request the independent runbook publication plan with `-Publication`, then use `-ApplyPublication -ApprovedPublicationPlanHash` for the reviewed payload and weekly association. Resolve any existing draft first and coordinate exclusive use of the runbook during publication.

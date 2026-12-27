@@ -68,7 +68,8 @@ class ReleaseReportTests(unittest.TestCase):
         proposal = result["proposed_issue"]
         self.assertEqual(proposal["repository"], "nathanmcnulty/azd-maester")
         self.assertEqual(proposal["key"], "maester365/maester:stable:3.0.0")
-        self.assertEqual(proposal["body"].count("/docs/backlog.json"), 4)
+        for repo in ("azureautomation", "containerappjob", "functionapp", "azuredevops"):
+            self.assertIn(f"https://github.com/nathanmcnulty/azd-maester-{repo}/issues)", proposal["body"])
         self.assertIn(tracker.GUIDE, proposal["body"])
         self.assertIn(result["package"]["sha256"], proposal["body"])
 

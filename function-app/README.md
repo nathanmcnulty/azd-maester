@@ -7,26 +7,13 @@ Deploys a production-style Maester automation solution on Azure with:
 - Storage-backed report history (`archive`) and latest pointer (`latest/latest.html`)
 - Optional App Service + Easy Auth portal in WebApp mode
 
-## Quickstart (recommended)
+## Existing environment
 
-Requires PowerShell 7.6 or later. Offline repository tests use Pester 6.2 or later.
-
-After `azd init -t <your-template-id>` and `cd function-app`, run one command:
-
-`azd up`
-
-During interactive `azd up`, the preprovision wizard prompts for:
-
-- Include Web App / Exchange / Teams / Azure
-- Security group object ID (required when Web App is enabled)
-- Azure RBAC scopes (when Azure is enabled)
-- Optional mail recipient
-
-For non-interactive runs (`azd up --no-prompt`), if `AZURE_RESOURCE_GROUP` is set, `preup` creates it automatically when missing.
+Use the [standalone host guide](https://github.com/nathanmcnulty/azd-maester-functionapp) for deployments and setup changes. The catalog copy preserves the existing runtime, its ownership records, and teardown guidance. If a retained setup hook asks for a delegated administrator app, stop and use the standalone guide.
 
 ## Advanced options (optional)
 
-You can optionally enable additional data collection/connectivity for Maester by enabling one or more include options in the `azd up` wizard.
+The retained deployment supported the following include options.
 
 - `IncludeExchange`
   - Bundles the SHA-256 verified `ExchangeOnlineManagement` module in the deployment package.
@@ -113,17 +100,12 @@ warnings still allow a normal return. A normal return does not verify absence.
 ## Script map
 
 - azd hooks: `scripts/Run-AzdPreUp.ps1`, `scripts/Run-AzdPreProvision.ps1`, `scripts/Run-AzdPostProvision.ps1`, `scripts/Run-AzdPreDown.ps1`
-- Direct preprovision, setup, and postprovision runs require selecting the target with `azd env select <env>` and passing `-EnvironmentName <env>`; the hook verifies that selection and its Azure scope before changes.
 - Internal setup/validation: `scripts/Setup-PostDeploy.ps1`, `scripts/Invoke-FunctionValidation.ps1`
-- Function deployment: `scripts/Deploy-FunctionCode.ps1`
-  - Use the selected setup client and administrator account to review and explicitly apply the access plan.
-  - Run the deployment script with the exact subscription, tenant, resource group and Function app to prepare a ZIP and obtain a separate source publication plan.
-  - After reviewing the source publication plan, rerun with the same target, `-PreparedPackagePath`, `-Apply` and `-ApprovedPlanHash`. If submission is uncertain, inspect the active deployment before trying again.
-  - Source publication and workload validation each require a separate operator action.
+- Retained Function source publication used `scripts/Deploy-FunctionCode.ps1` to bind a prepared ZIP and a separate plan to the exact subscription, tenant, resource group and Function app. Source publication and workload validation required separate approvals.
 
 ## Runtime behavior
 
-- Weekly schedule (Sunday midnight UTC). To run at a different time or frequency, edit the `schedule` value in `src/MaesterTimerTrigger/function.json` (e.g. `"0 30 6 * * 1"` for Monday 6:30 UTC), then re-deploy the function code.
+- Weekly schedule (Sunday midnight UTC). The timer definition is in `src/MaesterTimerTrigger/function.json`.
 - Default plan: FC1 (Flex Consumption) — serverless, pay-per-execution, 30-minute timeout. Alternatively set `FUNCTION_APP_PLAN` to `B1` (App Service Basic). Both supported plans use a 30-minute function timeout.
 - Every hosting plan bundles exact SHA-256 verified modules from `runtime-packages.lock.json`; managed dependencies are disabled. The Functions host uses the constrained 4.32.0 extension bundle from Microsoft's CDN.
 - On-demand validation triggers `MaesterValidationTrigger` with a new request ID and requires a matching private `validation/<request ID>.json` completion receipt. Missing, failed, or timed-out executions fail validation.

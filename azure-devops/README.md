@@ -9,58 +9,17 @@ Deploys a production-style Maester monitoring solution using Azure DevOps Pipeli
 - Storage-backed report history (`archive`) and latest pointer (`latest/latest.html`)
 - Optional App Service + Easy Auth portal in WebApp mode
 
-## Quickstart (existing Azure DevOps project)
+## Existing environment
 
-After `azd init -t <your-template-id>` and `cd azure-devops`, run:
+Use the [standalone host guide](https://github.com/nathanmcnulty/azd-maester-azuredevops) for deployments and setup changes. The catalog copy preserves the existing runtime, its ownership records, and teardown guidance. If a retained setup hook asks for a delegated administrator app, stop and use the standalone guide.
 
-`azd up`
+### Retained deployment behavior
 
-During interactive `azd up`, the preprovision wizard prompts for:
+The deployed pipeline uses its separately verified federated workload application. The retained setup split changes into repository and federation bootstrap, deployment access, pipeline publication, and execution. Each stage had its own approval hash. Bootstrap could take multiple plans. Postprovision produced an access plan once federation was ready.
 
-- Include Web App / Exchange / Teams / Azure
-- Security group object ID (required when Web App is enabled)
-- Azure RBAC scopes (when Azure is enabled)
-- Azure DevOps organization/project (required)
-- Optional mail recipient
+Full was the default access profile. Minimal was available, and existing Extended selections were preserved. Mail.Send and report-settings write were separate default-off capabilities.
 
-For non-interactive runs (`azd up --no-prompt`), if `AZURE_RESOURCE_GROUP` is set, `preup` creates it automatically when missing.
-
-## Review setup and deployment stages
-
-Use PowerShell 7.6 or newer. Select the azd environment and configure
-`MAESTER_SETUP_CLIENT_ID` and `MAESTER_SETUP_ACCOUNT` for the
-administrator-bootstrapped, tenant-owned setup client. The setup script uses the
-bound Process-scoped delegated session for that exact client, account, tenant
-and required scopes. It can prompt for normal sign-in when explicitly enabled.
-The deployed pipeline uses its separately verified federated application.
-
-Run each stage using `./scripts/Setup-PostDeploy.ps1 -EnvironmentName <env>`
-and the arguments below. Review the returned plan before you apply its hash.
-If the inventory changes, generate and review a fresh plan.
-
-| Stage | Generate plan | Apply the same stage |
-| --- | --- | --- |
-| Repository, service connection and application federation | `-Bootstrap` | `-ApplyBootstrap -ApprovedBootstrapPlanHash <hash>` |
-| Deployment access for the verified workload | No stage flag | `-Apply -ApprovedPlanHash <hash>` |
-| Exact pipeline source, definition and scoped pipeline access | `-PublishPipeline` | `-ApplyPublication -ApprovedPublicationPlanHash <hash>` |
-| Pipeline execution at the selected definition revision and commit | `-ValidatePipeline` | `-ApplyValidation -ApprovedValidationPlanHash <hash>` |
-
-New bootstrap identifiers can require more than one bootstrap plan. Each plan
-stops after its reviewed operations. Postprovision defaults to the access plan
-once federation is ready. Full is the default profile, Minimal is available,
-and existing Extended selections are preserved. Mail.Send and report-settings
-write are separate default-off capabilities.
-
-Publication checks the selected branch, the rendered payload hashes and the
-definition binding. Publication addresses the project and repository by their verified IDs. If Azure DevOps rejects a change, inspect the
-repository and regenerate the plan before retrying. Execution requires
-separate approval of the exact project, repository, branch, pipeline revision,
-YAML path and source commit. The publishing stage also includes the schedule
-defined in the reviewed YAML. Deployment access never grants Azure DevOps pipeline
-access. Publication grants access only to its verified owned definition, with
-readback of the existing project-wide setting and other individual grants. An
-adopted definition must already have access to the selected repository and
-service connection.
+Publication bound the exact project, repository, branch, rendered payload hashes and pipeline definition. Its reviewed YAML included the schedule. Publication granted access only to the owned pipeline, and an adopted definition had to have access to the selected repository and service connection already. Execution required separate approval of the project, repository, branch, pipeline revision, YAML path and source commit.
 
 ### Empty repository qualification
 
@@ -78,13 +37,7 @@ and then reported execution errors. This qualifies standalone repository
 behavior. The historical direct-helper test against the catalog used an older
 clone-based implementation. [Standalone #34 native receipt](https://github.com/nathanmcnulty/azd-maester-azuredevops/issues/34#issuecomment-7910190767)
 
-[Catalog #12](https://github.com/nathanmcnulty/azd-maester/issues/12) remains open
-for the retained hooks on an approved target. Qualification needs the
-designated tenant-owned setup client with previously approved delegated
-`Application.ReadWrite.All`, explicit selection of the intended empty repository
-beside another empty repository, provider readback of the exact repository,
-branch, YAML and pipeline checkout, seeded replay, and verified owned rollback
-and cleanup. [Catalog source and native gate](https://github.com/nathanmcnulty/azd-maester/pull/81)
+[Catalog #12](https://github.com/nathanmcnulty/azd-maester/issues/12) records the pending native qualification of the retained hooks. The offline evidence covers exact repository targeting, initial and seeded branch publication, and owned cleanup. [Catalog source and native gate](https://github.com/nathanmcnulty/azd-maester/pull/81)
 
 ## Permission lifecycle
 
@@ -97,8 +50,6 @@ Some environments already have the required Microsoft Graph permissions consente
 
 ## Operations
 
-- Provision/update:
-  - `azd up -e <env>`
 - Remove environment + Azure resources + Azure DevOps artifacts (includes predown cleanup):
   - `azd down -e <env> --force --purge`
 - Optionally remove local azd env files:
@@ -135,7 +86,6 @@ warnings still allow a normal return. A normal return does not verify absence.
 ## Script map
 
 - azd hooks: `scripts/Run-AzdPreUp.ps1`, `scripts/Run-AzdPreProvision.ps1`, `scripts/Run-AzdPostProvision.ps1`, `scripts/Run-AzdPreDown.ps1`
-- Direct preprovision, setup, and postprovision runs require selecting the target with `azd env select <env>` and passing `-EnvironmentName <env>`; the hook verifies that selection and its Azure scope before changes.
 - Core provisioning: `scripts/Setup-PostDeploy.ps1`
 - Pipeline runtime script (committed to Azure Repos): `scripts/Invoke-MaesterAzureDevOpsRun.ps1`
 - Runtime modules are exact SHA-256 verified packages from `runtime-packages.lock.json`; [pin details](docs/runtime-package-pins.md). Validation inspects the task timeline and published test artifact before classifying a failed Maester test run as genuine findings.
