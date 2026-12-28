@@ -1,8 +1,9 @@
-"""Regression coverage for the reviewed SWA vendor inventory."""
+"""Regression coverage for the offline prerequisites and reviewed SWA vendor inventory."""
 
 import hashlib
 import importlib.util
 import json
+import subprocess
 import tempfile
 import unittest
 from pathlib import Path
@@ -12,6 +13,28 @@ SOURCE = Path(__file__).resolve().parents[1] / "scripts" / "verify_maester_migra
 SPEC = importlib.util.spec_from_file_location("verify_maester_migration", SOURCE)
 VERIFIER = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(VERIFIER)
+
+
+class NodePrerequisiteTests(unittest.TestCase):
+    def test_selected_runtime_is_node_26_lts(self):
+        self.assertEqual((SOURCE.parents[1] / ".nvmrc").read_text().strip(), "26")
+        VERIFIER.require_node_26()
+
+    def test_rejects_other_majors_non_lts_and_prereleases(self):
+        for output in ("24.15.1", "27.0.0", "undefined", "26.0.0-rc.1", ""):
+            with self.subTest(output=output), patch.object(subprocess, "check_output", return_value=output):
+                with self.assertRaisesRegex(ValueError, "Node.js 26 LTS"):
+                    VERIFIER.require_node_26()
+
+    def test_missing_or_failed_node_stops_before_checkout_validation(self):
+        args = ["verify"] + [f"--{name}=." for name in VERIFIER.REVISIONS]
+        for error in (FileNotFoundError(), subprocess.CalledProcessError(1, "node")):
+            with self.subTest(error=error), patch("sys.argv", args), \
+                    patch.object(subprocess, "check_output", side_effect=error), \
+                    patch.object(VERIFIER, "verify_checkout") as checkout:
+                with self.assertRaisesRegex(ValueError, "Node.js 26 LTS"):
+                    VERIFIER.main()
+                checkout.assert_not_called()
 
 
 class VendorInventoryTests(unittest.TestCase):

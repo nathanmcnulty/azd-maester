@@ -5,6 +5,7 @@ import argparse
 import hashlib
 import json
 import os
+import re
 import subprocess
 import tempfile
 from pathlib import Path
@@ -32,6 +33,18 @@ PESTER_TESTS = {
                    "ApprovedDriftHealth", "AutomationDriftConcurrency"),
     "ado": ("DriftRun", "DriftInputs", "DriftIsolation", "DriftOutputScope", "CustomTests", "CustomPipeline"),
 }
+
+
+def require_node_26():
+    message = "Install Node.js 26 LTS and put it on PATH before running the offline verifier."
+    try:
+        version = subprocess.check_output(
+            ["node", "-p", "process.release.lts && process.versions.node"], text=True
+        ).strip()
+    except (OSError, subprocess.CalledProcessError) as error:
+        raise ValueError(message) from error
+    if not re.fullmatch(r"26\.[0-9]+\.[0-9]+", version):
+        raise ValueError(message)
 
 
 def git(checkout, *args):
@@ -170,6 +183,7 @@ def main():
     parser.add_argument("--package-directory", type=Path,
                         help="also replay locked-package fixtures using local archives")
     args = parser.parse_args()
+    require_node_26()
     checkouts = {name: getattr(args, name).resolve() for name in REVISIONS}
     for name, checkout in checkouts.items():
         verify_checkout(name, checkout)

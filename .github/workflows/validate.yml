@@ -22,19 +22,26 @@ jobs:
         shell: pwsh
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - name: Test release report offline
+      - name: Select Node.js 26 LTS for offline tools
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          check-latest: true
+          package-manager-cache: false
+      - name: Test release report and migration verifier offline
         shell: bash
         run: |
           python3 -B - <<'PYTHON'
           import sys
           import unittest
 
-          suite = unittest.defaultTestLoader.discover("tests", pattern="test_maester_release_report.py")
-          if not suite.countTestCases():
-              sys.exit("No release-report tests were discovered.")
-          result = unittest.TextTestRunner().run(suite)
-          if not result.wasSuccessful() or not result.testsRun or result.skipped or result.expectedFailures:
-              sys.exit("Every release-report test must run and pass.")
+          for pattern in ("test_maester_release_report.py", "test_verify_maester_migration.py"):
+              suite = unittest.defaultTestLoader.discover("tests", pattern=pattern)
+              if not suite.countTestCases():
+                  sys.exit(f"No tests discovered in {pattern}.")
+              result = unittest.TextTestRunner().run(suite)
+              if not result.wasSuccessful() or not result.testsRun or result.skipped or result.expectedFailures:
+                  sys.exit(f"Every test in {pattern} must run and pass.")
           PYTHON
       - name: Install test dependencies
         run: |
