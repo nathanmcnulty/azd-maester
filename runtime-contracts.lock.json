@@ -173,21 +173,21 @@
       "path": "azure-devops/scripts/Invoke-MaesterAzureDevOpsRun.ps1",
       "sourceRepository": "nathanmcnulty/azd-maester-azuredevops",
       "sourceCommit": "ad904219e256e34fc5a809e6f337923f15670da2",
-      "sha256": "78729140B3FE4E7FF45092680B6786ADBA9254F8A1D2F6B2B15449BCFE3E9E69",
+      "sha256": "DE95D42FC22E4856094EC0A93CC37AF47C3CBE1957966688446BBE6A59548FC7",
       "sourceSha256": "3F489BFDE6478122F57BE2FF4E45C64C4EED964B8478FA9D95DF1810E9CC5425",
       "sourceMatch": false,
       "previousMaintainedSha256": "16239380599C0D6E6B8DA2CF94271F6E29CBFBC6AA0F71E859BED23834B62893",
-      "legacyReason": "Rejects Maester errors emitted across the retained invocation boundary before accepting report evidence. Gates optional mail on assessment health and a create-only claim in the private latest container and prepares an isolated Graph worker without configured retries. The source holds dispatch pending reviewed cutover evidence. Isolates raw JUnit and report evidence per request. Rejects the locked MT.1024 emergency-account lookup diagnostic before publication."
+      "legacyReason": "Rejects Maester errors emitted across the retained invocation boundary before accepting report evidence. Gates optional mail on assessment health and a create-only claim in the private latest container and prepares an isolated Graph worker without configured retries. The source holds dispatch pending reviewed cutover evidence. Isolates raw JUnit and report evidence per request. Rejects the locked MT.1024 emergency-account lookup diagnostic before publication. Stages corrected MT.1024 for ordinary and approved drift assessments."
     },
     {
       "path": "azure-devops/scripts/Maester.AssessmentEvidence.psm1",
       "sourceRepository": "nathanmcnulty/azd-maester-azuredevops",
       "sourceCommit": "ad904219e256e34fc5a809e6f337923f15670da2",
-      "sha256": "D2612BB6B36E4167B37188E9D3ED8986F982AE0F9DD106064D6B96B491E80A69",
+      "sha256": "94E63A0D14CCA0A48CE0D15CE46F18948210D644DE2D2DFA53463C58D2178ACF",
       "sourceSha256": "E4396FFB5ABBA5F414D0AD232BFA708C9A6C2C96FBBD8A6BF2EBA97E929ED932",
       "sourceMatch": false,
       "previousMaintainedSha256": "E4396FFB5ABBA5F414D0AD232BFA708C9A6C2C96FBBD8A6BF2EBA97E929ED932",
-      "legacyReason": "Maintained copy shares the approved assessment evidence gate. Rejects the locked MT.1024 emergency-account lookup diagnostic before publication."
+      "legacyReason": "Maintained copy shares the approved assessment evidence gate. Rejects the locked MT.1024 emergency-account lookup diagnostic before publication. Applies the hash-bound Container #86/#87 MT.1024 adapter to the private suite."
     },
     {
       "path": "azure-devops/scripts/Maester.DriftInputs.psm1",
